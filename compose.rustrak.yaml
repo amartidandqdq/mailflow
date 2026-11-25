@@ -14,5 +14,8 @@ services:
       - rustrak
 
 networks:
+  # Reseau dedie rustrak-mailflow (10.231.1.32/28, internal), cree par ~/projects/rustrak/scripts/networks.sh :
+  # seul le conteneur rustrak y est aussi branche (DSN inchange : rustrak:8080), aucun autre projet.
   rustrak:
     external: true
+    name: rustrak-mailflow
