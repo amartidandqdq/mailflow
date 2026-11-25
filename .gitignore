@@ -81,3 +81,6 @@ config/
 
 # --- certificats TLS montes dans le frontend (./certs:/etc/nginx/ssl, voir compose.yaml) ---
 certs/
+
+# --- dependances npm de l instrumentation Rustrak (reinstallables : cd rustrak && npm ci --omit=dev --ignore-scripts) ---
+rustrak/node_modules/

@@ -1,0 +1,15 @@
+{
+  "name": "mailflow-rustrak-instrument",
+  "private": true,
+  "type": "module",
+  "description": "Instrumentation Rustrak (erreurs seulement) chargee par NODE_OPTIONS --import dans mailflow-backend",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@sentry/node": "10.78.0"
+  }
+}
