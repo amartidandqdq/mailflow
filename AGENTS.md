@@ -5,7 +5,7 @@
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
-- **État au 2026-11-28** : version 4.5.1 en service sur m720q, et aussi installée (sans être démarrée) sur le secours. La base est sauvegardée chaque nuit, avec verrou, contrôle de place et délai maximal. Elle est copiée toutes les 10 minutes vers le secours. Les scripts de bascule et de retour ont été durcis le 28/11 et testés seulement avec de fausses commandes : aucun vrai essai depuis celui du 01/11. Une alerte Telegram prévient si une boîte ne reçoit plus (contrôle toutes les 15 minutes). Les erreurs sont envoyées à Rustrak.
+- **État au 2026-11-28** : version 4.5.1 en service sur m720q, et aussi installée (sans être démarrée) sur le secours. La base est sauvegardée chaque nuit, avec verrou, contrôle de place et délai maximal. Elle est copiée toutes les 10 minutes vers le secours. Les scripts de bascule et de retour ont été durcis le 28/11 et testés seulement avec de fausses commandes : aucun vrai essai depuis celui du 01/11. Une alerte Telegram prévient si une boîte ne reçoit plus (contrôle toutes les 15 minutes). Le moniteur Rustrak `mailflow-reception` suit ce contrôle. Les erreurs sont envoyées à Rustrak. Le signalement du blocage a été déposé chez le créateur (n°832).
 - **Fichiers clés** :
   - `compose.yaml` : liste des services et réglages de base.
   - `compose.override.yaml` : versions figées et réglages propres à m720q.
@@ -20,8 +20,7 @@
   - Garder hors de la machine une copie de la clé `ENCRYPTION_KEY`, et décider quoi faire si elle est vide.
   - Supprimer ou chiffrer `compose.gsd-005.candidate.yaml` et les anciennes copies de `.env` (voir README).
   - Tester une vraie restauration de sauvegarde sur m720q et le cas où m720q tombe en panne.
-  - Créer le moniteur Rustrak `mailflow-reception` (le contrôle tourne déjà, sans lui).
-  - Envoyer ou non au créateur du logiciel le signalement des boîtes qui ne reçoivent plus (brouillon prêt, rien envoyé).
+  - Suivre la réponse du créateur au signalement n°832 (boîtes qui ne reçoivent plus).
 
 ## Règle d'auto-mise-à-jour (obligatoire)
 
