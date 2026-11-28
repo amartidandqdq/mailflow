@@ -1,8 +1,11 @@
 """Offline backup contract tests. Run: python3 -m unittest discover -s tests -v."""
+import fcntl
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "backup.sh"
@@ -12,19 +15,30 @@ case "$*" in
     case "$FAKE_MODE" in
       dump-failure) exit 1;;
       empty) exit 0;;
+      dump-hang) sleep 60;;
+      dump-slow) sleep 2; printf 'fake-dump';;
       *) printf 'fake-dump';;
     esac;;
   'exec -i mailflow-postgres pg_restore --list')
     input=$(cat)
     [ "$input" = fake-dump ] || exit 1
     case "$FAKE_MODE" in
-      invalid) exit 1;;
+      invalid)
+        echo "pg_restore: erreur: entree non reconnue" >&2
+        exit 1;;
       no-tables) printf 'archive header only';;
       *) printf '123; 0 123 TABLE DATA public messages postgres\\n';;
     esac;;
   *) echo "Unexpected Docker call" >&2; exit 99;;
 esac
 """
+DF = """#!/bin/sh
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n'
+printf '/dev/fake 1000000 500000 %s 50%% /\\n' "${FAKE_FREE_KB:-999999999}"
+"""
+# Harmless host utilities the script may call; nothing else is on its PATH.
+UTILS = ("sh bash date mkdir touch chmod rm mv ls head tail cat grep awk "
+         "wc stat flock timeout xargs sleep printf basename")
 
 
 class BackupTests(unittest.TestCase):
@@ -35,12 +49,23 @@ class BackupTests(unittest.TestCase):
         self.dumps = self.root / "mailflow" / "backups"
         self.dumps.mkdir(parents=True)
         bin_dir = self.root / "bin"
+        utils = self.root / "utils"
         bin_dir.mkdir()
+        utils.mkdir()
         docker = bin_dir / "docker"
         docker.write_text(DOCKER)
         docker.chmod(0o700)
-        self.env = {**os.environ, "HOME": str(self.root),
-                    "PATH": f"{bin_dir}:/usr/bin:/bin", "FAKE_MODE": "success"}
+        df = bin_dir / "df"
+        df.write_text(DF)
+        df.chmod(0o700)
+        for name in UTILS.split():
+            target = shutil.which(name)
+            self.assertIsNotNone(target, f"utilitaire manquant : {name}")
+            (utils / name).symlink_to(target)
+        # Fresh environment (no leak from the real session), temp HOME,
+        # PATH limited to the fake commands and the harmless utilities.
+        self.env = {"HOME": str(self.root), "PATH": f"{bin_dir}:{utils}",
+                    "FAKE_MODE": "success"}
 
     def seed(self):
         # Nine automatic dumps, one in the legacy cron naming scheme.
@@ -54,9 +79,19 @@ class BackupTests(unittest.TestCase):
         for name in ("pre-failback.dump", "mailflow-20260101-1200.dump"):
             (self.dumps / name).write_text("manual dump")
 
-    def run_backup(self, mode="success"):
-        return subprocess.run(["sh", str(SCRIPT)], env={**self.env, "FAKE_MODE": mode},
+    def run_backup(self, mode="success", extra_env=None):
+        env = {**self.env, "FAKE_MODE": mode}
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(["sh", str(SCRIPT)], env=env,
                               capture_output=True, text=True, timeout=10)
+
+    def log(self):
+        return (self.dumps / "backup.log").read_text()
+
+    def snapshot(self):
+        return {p.name: p.read_bytes() for p in self.dumps.iterdir()
+                if p.name not in ("backup.log", ".backup.lock")}
 
     def test_success_verifies_rotates_and_preserves_manual_dumps(self):
         self.seed()
@@ -69,20 +104,82 @@ class BackupTests(unittest.TestCase):
         self.assertEqual((self.dumps / "mailflow-20260101-1200.dump").read_text(), "manual dump")
         output = next(p for p in automatic if p.read_text() == "fake-dump")
         self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-        self.assertIn(" OK ", (self.dumps / "backup.log").read_text())
+        self.assertIn(" OK ", self.log())
         self.assertFalse(list(self.dumps.glob("*.tmp")))
 
     def test_failures_leave_previous_backups_untouched(self):
         self.seed()
-        before = {p.name: p.read_bytes() for p in self.dumps.iterdir()}
+        before = self.snapshot()
         for mode in ("dump-failure", "empty", "invalid", "no-tables"):
             with self.subTest(mode=mode):
                 result = self.run_backup(mode)
                 self.assertNotEqual(result.returncode, 0)
-                after = {p.name: p.read_bytes() for p in self.dumps.iterdir()
-                         if p.name != "backup.log"}
-                self.assertEqual(before, after)
-                self.assertIn("ECHEC", (self.dumps / "backup.log").read_text())
+                self.assertEqual(before, self.snapshot())
+                self.assertIn("ECHEC", self.log())
+
+    def test_log_is_owner_only_even_when_pre_existing(self):
+        self.seed()
+        log = self.dumps / "backup.log"
+        log.write_text("ancienne ligne\n")
+        os.chmod(log, 0o664)
+        result = self.run_backup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+
+    def test_concurrent_run_fails_visibly(self):
+        self.seed()
+        lock = self.dumps / ".backup.lock"
+        lock.write_text("")
+        handle = os.open(lock, os.O_RDWR)
+        self.addCleanup(os.close, handle)
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        before = self.snapshot()
+        result = self.run_backup()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ECHEC", self.log())
+        self.assertIn("deja en cours", self.log())
+        self.assertEqual(before, self.snapshot())
+
+    def test_docker_exec_has_a_timeout(self):
+        self.seed()
+        result = self.run_backup("dump-hang", {"TMO": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pg_dump a echoue", self.log())
+        self.assertFalse(list(self.dumps.glob("*.tmp")))
+
+    def test_tmp_removed_on_interruption(self):
+        self.seed()
+        before = self.snapshot()
+        proc = subprocess.Popen(["sh", str(SCRIPT)],
+                                env={**self.env, "FAKE_MODE": "dump-slow"},
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+        proc.terminate()
+        self.assertEqual(proc.wait(timeout=15), 1)
+        self.assertFalse(list(self.dumps.glob("*.tmp")))
+        self.assertEqual(before, self.snapshot())
+
+    def test_pg_restore_error_lands_in_log(self):
+        self.seed()
+        result = self.run_backup("invalid")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ECHEC", self.log())
+        self.assertIn("pg_restore: erreur: entree non reconnue", self.log())
+
+    def test_insufficient_disk_space_aborts_before_dump(self):
+        self.seed()
+        before = self.snapshot()
+        result = self.run_backup("success", {"FAKE_FREE_KB": "1000"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("espace disque insuffisant", self.log())
+        self.assertEqual(before, self.snapshot())
+
+    def test_rotation_never_removes_newest_previous_dump(self):
+        self.seed()
+        result = self.run_backup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.dumps / "mailflow-auto-20260109-0330.dump").exists())
+        self.assertEqual(len(list(self.dumps.glob("mailflow-auto-*.dump"))), 7)
 
 
 if __name__ == "__main__":

@@ -2,35 +2,37 @@
 
 ## Maintenance — chemin simple
 
-- Configuration : `compose.yaml` + surcharge locale `compose.override.yaml`, désormais en YAML lisible, sans changement de configuration effective. Les mentions JSON plus bas décrivent l’ancien format.
-- Sauvegarde : le script nocturne existant `backup.sh`, pas de nouveau service. Il sauvegarde Postgres, pas la configuration ni Redis. Un sommaire valide ne prouve pas une restauration.
-- Avant mise à jour : vérifier une sauvegarde et identifier le point de retour. Les fichiers `candidate` et `.bak` restent conservés mais ne sont pas la configuration courante.
+- Configuration : `compose.yaml` + surcharge locale `compose.override.yaml`, en YAML lisible (avec commentaires).
+- Sauvegarde : le script nocturne `backup.sh`, pas de nouveau service. Il sauvegarde la base Postgres, pas la configuration. Un sommaire valide ne prouve pas une restauration.
+- Avant mise à jour : vérifier une sauvegarde et identifier le point de retour. Le fichier `compose.gsd-005.candidate.yaml` restant n'est pas la configuration courante ; les anciens `.bak-*` ont été supprimés.
 - Contrôles : `docker compose config --quiet`, `docker compose ps`, `tail -n 5 backups/backup.log`. Ne pas partager la configuration complète : elle peut contenir des secrets.
 
 Dépôt de configuration de la stack MailFlow. Il ne contient que la configuration écrite à la main. Les données, les sauvegardes, les secrets et les fichiers `.bak-*` restent locaux et sont ignorés par git.
 
-État documenté au 2026-11-02 (mise à jour suite à l'audit du jour ; certaines sections datées conservent leur date propre), à partir des fichiers du dépôt, de fichiers locaux cités dans le texte (dont le dossier `backups/` et le lien `/home/m720q/mailflow`), de la crontab de l'utilisateur m720q (`crontab -l`) et de la sortie de `tailscale serve status`. Tout ce qui n'a pas été contrôlé est marqué « non vérifié ».
+État documenté au 2026-11-28, à partir des fichiers du dépôt, des scripts installés (`backup.sh`, `mailflow-sync.sh`, `mailflow-failback.sh`, `sync-watchdog.sh`, `surveiller-reception.sh`), de la crontab de l'utilisateur m720q (`crontab -l`), de l'état des conteneurs, réseaux et volumes Docker des deux machines, de `tailscale serve status` sur m720q et des scripts du secours (`pihole:~/mailflow/mailflow-failover.sh`, `pihole:~/standby/arbitre.sh`). Tout ce qui n'a pas été contrôlé est marqué « non vérifié ».
 
 ## Fichiers suivis par git
 
 - `compose.yaml` : définition des services, valeurs par défaut des variables, profil `https`.
-- `compose.override.yaml` : surcharge fusionnée automatiquement par `docker compose`. Fixe les images par digest, `NGINX_TLS=off`, les limites mémoire, la rotation des journaux et l'URL tailnet. Le fichier est en JSON (extension `.yaml`), donc sans commentaires.
+- `compose.override.yaml` : surcharge fusionnée automatiquement par `docker compose`. Fixe les images par digest, `NGINX_TLS=off`, les limites mémoire, la rotation des journaux et l'URL tailnet. En YAML lisible, avec commentaires.
+- `compose.rustrak.yaml` et `rustrak/` : surcouche Rustrak (erreurs du backend), m720q seulement (voir « Rustrak »).
 - `backup.sh` : sauvegarde de la base (voir « Sauvegardes »).
+- `surveiller-reception.sh` : détecte les boîtes qui ne reçoivent plus et alerte (voir « Une boîte ne reçoit plus »).
 - `.gitignore`.
 
-Ignorés (présents localement) : `.env` et `.env.bak-*`, `backups/`, `compose.gsd-005.candidate.yaml`, les `compose.*.bak-*`, `docker-compose.override.yml.bak-gsd-005-20261027-181231`. Le dossier `certs/` (vide actuellement) est ignoré par `.gitignore` (règle `certs/`).
+Ignorés (présents localement) : `.env`, `backups/`, `compose.gsd-005.candidate.yaml`. Le dossier `certs/` (vide actuellement) est ignoré par `.gitignore` (règle `certs/`). Les anciens fichiers `.bak-*` et `.env.bak-*` ont été supprimés.
 
 ## Services
 
 | Service | Conteneur | Image | Ports publiés | Volume | Remarques |
 |---|---|---|---|---|---|
-| frontend | `mailflow-frontend` | `ghcr.io/maathimself/mailflow-frontend` (digest) | `127.0.0.1:${APP_PORT:-18443}` → 443 ; `127.0.0.1:${APP_HTTP_PORT:-18081}` → 80 | `./certs` → `/etc/nginx/ssl` | Selon le commentaire de `compose.yaml` (l. 25-26), avec `NGINX_TLS=off` seul le port 80 sert HTTP. Healthcheck sur `http://127.0.0.1:80/`. |
+| frontend | `mailflow-frontend` | `ghcr.io/maathimself/mailflow-frontend` (digest) | `127.0.0.1:${APP_PORT:-18443}` → 443 ; `127.0.0.1:${APP_HTTP_PORT:-18081}` → 80 | `./certs` → `/etc/nginx/ssl` | D'après le commentaire de `compose.yaml` (l. 24-25), avec `NGINX_TLS=off` seul le port 80 sert HTTP. Healthcheck sur `http://127.0.0.1:80/`. |
 | backend | `mailflow-backend` | `ghcr.io/maathimself/mailflow-backend` (digest) | aucun | aucun | Port interne 3000. Healthcheck `/api/health`. Démarre après postgres et redis (healthy). `stop_grace_period` 30 s. |
-| postgres | `mailflow-postgres` | `postgres` (digest) | aucun | `postgres_data` → `/var/lib/postgresql/data` | Le tag d'origine `postgres:16-alpine` est remplacé par le digest dans l'override. Version exacte : non vérifié. |
-| redis | `mailflow-redis` | `redis` (digest) | aucun | `redis_data` → `/data` | Sessions et cache. Mot de passe lu depuis `REDIS_PASSWORD` (`--requirepass`). Le tag d'origine `redis:7-alpine` est remplacé par le digest. |
+| postgres | `mailflow-postgres` | `postgres` (digest) | aucun | `postgres_data` → `/var/lib/postgresql/data` | Le tag d'origine `postgres:16-alpine` est remplacé par le digest dans l'override. Version exacte : Postgres 16.15 (contrôlé le 2026-11-20). |
+| redis | `mailflow-redis` | `redis` (digest) | aucun | `redis_data` → `/data` | Le backend ne l'utilise plus depuis la 4.4 ; le conteneur reste lancé (compose.yaml amont), sans effet connu. Mot de passe lu depuis `REDIS_PASSWORD` (`--requirepass`). |
 | caddy | `mailflow-caddy` | `caddy:2-alpine` | `80`, `443/tcp`, `443/udp` sans adresse de liaison dans `compose.yaml` (l. 141-144), donc sur toutes les interfaces par défaut de Docker | `caddy_data`, `caddy_config` | Profil `https` uniquement : non démarré par défaut. Voir « Accès et réseau ». |
 
-Réseau : bridge `mailflow`. Noms réels des volumes Docker (préfixés par le nom du projet) : non vérifié.
+Réseau : bridge `mailflow_mailflow` (préfixé par le nom du projet). Volumes réels : `mailflow_postgres_data`, `mailflow_redis_data`, `mailflow_caddy_data`, `mailflow_caddy_config`.
 
 ## Lancement
 
@@ -46,13 +48,13 @@ Chemin : `/home/m720q/mailflow` est un lien symbolique vers `/home/m720q/project
 
 ## Accès et réseau
 
-- Accès prévu : tailnet Tailscale. Depuis le 2026-10-31, `APP_URL` et `FRONTEND_URL` valent `https://mailflow.taild49e80.ts.net` (`compose.override.yaml`, sauvegarde `.bak-pre-service-url-20261031` ; backend recréé, sessions Redis conservées). Avant : `https://m720q.taild49e80.ts.net:10000`, qui répond toujours (HTTP 200) et sert de contrôle de vie pour la bascule.
-- Depuis le 2026-10-31, le Service Tailscale `svc:mailflow` (`https://mailflow.taild49e80.ts.net`, VIP 100.105.105.253) est aussi annoncé par m720q (même cible `http://127.0.0.1:18081`). C'est l'adresse officielle depuis le 2026-10-31. Voir « Redondance ».
-- Mapping côté hôte : `tailscale serve` https `:10000` → `http://127.0.0.1:18081`, Tailscale termine le TLS. Source écrite : ligne 1 de `docker-compose.override.yml.bak-gsd-005-20261027-181231` (fichier ignoré). Confirmé par `tailscale serve status` le 2026-10-30. Commande exacte de `tailscale serve` : non vérifié.
-- `NGINX_TLS=off` : d'après le commentaire du même fichier (l. 12), le cookie de session garde son drapeau `Secure` grâce à `X-Forwarded-Proto: https` transmis par le proxy. Comportement réel du cookie : non vérifié (code du backend absent du dépôt).
+- Accès prévu : tailnet Tailscale. `APP_URL` et `FRONTEND_URL` valent l'adresse du Service (`compose.override.yaml` ; au 2026-10-31 : backend recréé, sessions Redis conservées à l'époque).
+- Depuis le 2026-10-31, le Service Tailscale `svc:mailflow` (`https://mailflow.taild49e80.ts.net`, VIP 100.105.105.253) est annoncé par m720q (même cible `http://127.0.0.1:18081`). C'est l'adresse officielle depuis le 2026-10-31 (re-vérifié le 2026-11-28). Voir « Redondance ».
+- Mapping côté hôte : `tailscale serve --bg --https=10000 http://127.0.0.1:18081`, posé par le garde-fou `mailflow-failback.sh guard` au démarrage. Confirmé par `tailscale serve status` le 2026-11-28.
+- `NGINX_TLS=off` : d'après le commentaire de `compose.yaml`, le HTTP ne sert que le port 80, derrière un proxy qui termine le TLS. Comportement réel du cookie de session : non vérifié (code du backend absent du dépôt).
 - `TRUST_PROXY_HOPS` : vide par défaut dans `compose.yaml`. Nombre de sauts requis : non vérifié.
 - `MS_REDIRECT_URI` et `GOOGLE_REDIRECT_URI` : valeurs non documentées ici. Valeurs effectives et origine (`.env`) : non vérifié, `.env` n'a pas été lu.
-- Profil `https` (Caddy) : d'après le commentaire de `compose.yaml` (l. 25-26), `NGINX_TLS=off` ne sert que le port 80, alors que Caddy relaie vers `frontend:443` avec `tls_insecure_skip_verify` (`compose.yaml` l. 177-179). Le profil ne fonctionnerait donc pas en l'état : non vérifié, non testé. Le commentaire du service `caddy` (l. 133-134, et non l'en-tête l. 1-10) cite `docker-compose.https.yml`, absent du dépôt.
+- Profil `https` (Caddy) : d'après le commentaire de `compose.yaml` (l. 175-177), `NGINX_TLS=off` ne sert que le port 80, alors que Caddy relaie vers `frontend:443` avec `tls_insecure_skip_verify`. Le profil ne fonctionnerait pas en l'état : non vérifié, non testé. Le commentaire du service `caddy` (l. 133-134, et non l'en-tête l. 1-10) cite `docker-compose.https.yml`, absent du dépôt.
 
 ## Variables d'environnement (noms uniquement)
 
@@ -61,31 +63,27 @@ Le fichier `.env` est à la racine, ignoré par git. Son contenu n'est pas docum
 - Sans valeur par défaut dans `compose.yaml` : `SESSION_SECRET`, `DB_PASSWORD`, `REDIS_PASSWORD`.
 - Valeur par défaut vide : `APP_URL`, `ENCRYPTION_KEY` (voir ci-dessous), `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `IMAP_MAX_PERSISTENT_PER_HOST`, `TRUST_PROXY_HOPS`, `MS_BUILTIN_APP`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `NGINX_TLS`, `ACME_EMAIL`.
 - Valeur par défaut non vide : `MAILFLOW_VERSION` (`latest`), `APP_PORT` (`18443`), `APP_HTTP_PORT` (`18081`), `DB_HOST` (`postgres`), `DB_PORT` (`5432`), `DB_NAME` (`mailflow`), `DB_USER` (`mailflow`), `DOMAIN` (`localhost`).
-- `ENCRYPTION_KEY` : d'après l'audit du 2026-11-02, cette clé n'existe que dans `.env` (valeur non lue pour cette mise à jour). Elle n'est ni dans `compose.yaml` (défaut vide), ni dans le dépôt git, ni dans les dumps `pg_dump`. Elle voyage donc seulement avec les copies de `.env` (`.env.bak-*`, `backups/pre-4.0.5-*/.env`, pile de secours pi5max). Perdre `.env` = perdre la clé : en garder une copie hors de la machine, et ne pas la régénérer. Ce que la clé protège exactement et ce qui se passe si elle est vide ou différente : non vérifié (le code du backend n'est pas dans ce dépôt).
+- `ENCRYPTION_KEY` : d'après l'audit du 2026-11-02, cette clé n'existe que dans `.env` (valeur non lue pour cette mise à jour). Elle n'est ni dans `compose.yaml` (défaut vide), ni dans le dépôt git, ni dans les dumps `pg_dump`. Elle voyage donc seulement avec les copies de `.env` (`backups/pre-4.0.5-*/.env`, pile de secours pi5max). Perdre `.env` = perdre la clé : en garder une copie hors de la machine, et ne pas la régénérer. Ce que la clé protège exactement et ce qui se passe si elle est vide ou différente : non vérifié (le code du backend n'est pas dans ce dépôt).
 
 ## Images et versions
 
-- Les images backend et frontend, ainsi que postgres et redis, sont figées par digest dans `compose.override.yaml`. Ces digests sont ceux de `compose.override.yaml` dans HEAD (fichier identique à HEAD au contrôle du 2026-10-30). La clé `image` de l'override remplace celle de `compose.yaml` (l. 18 et 43). `MAILFLOW_VERSION` n'a donc aucun effet sur backend et frontend.
-- Depuis le 2026-11-20, backend et frontend sont en v4.5.1 (digests dans `compose.override.yaml`, qui était resté sur les digests 4.1.2 alors que 4.4.0 tournait). Sauvegarde avant mise à jour : `backups/mailflow-auto-20261120-2040.dump` ; retour arrière : `git revert` du commit de mise à jour. Contrôlé : label d'image 4.5.1, conteneurs healthy, HTTP 200 en local et sur l'adresse tailnet. Postgres et Redis ont été recréés sur les digests de l'override (Postgres 16.15, Redis 7.4.11). Pile de secours pi5max : non mise à jour.
-- Depuis le 2026-11-02, backend et frontend sont en v4.1.2 (v4.1.1 avant) : backend `sha256:1f70c4de…7be`, frontend `sha256:6b9b03a5…a16` (digests complets dans `compose.override.yaml`). Version du backend confirmée par le label d'image (`org.opencontainers.image.version` = 4.1.2) ; HTTP 200 en local et sur l'adresse tailnet ; conteneurs healthy. Sauvegarde avant mise à jour : `backups/mailflow-20261102-1159.dump` ; retour arrière : `compose.override.yaml.bak-pre-4.1.2-20261102`. Une migration de base s'exécute au démarrage (notes de version amont). Pile de secours pi5max : toujours en digests 4.1.1, non mise à jour.
-- Version MailFlow correspondant aux autres digests (postgres, redis) : non vérifié.
-- `compose.override.yaml.bak-pre-4.1.1-20261030` contient d'autres digests de backend et de frontend. Ils ne correspondent ni à la configuration active ni à HEAD. Quels digests tournent réellement : non vérifié.
-- `compose.gsd-005.candidate.yaml` (ignoré) répète `mem_limit`, `security_opt` et `logging` des quatre services, à l'identique de l'override. Il ne contient pas de clé `image` pour backend et frontend, mais contient celles de postgres et redis, identiques à l'override. Il n'est pas utilisé par `compose.yaml` ni par l'override.
+- Les images backend, frontend, postgres et redis sont figées par digest dans `compose.override.yaml`. La clé `image` de l'override remplace celle de `compose.yaml` (l. 18 et 43). `MAILFLOW_VERSION` n'a donc aucun effet sur backend et frontend.
+- Depuis le 2026-11-20, backend et frontend sont en v4.5.1 (digests dans `compose.override.yaml`). Sauvegarde avant mise à jour : `backups/mailflow-auto-20261120-2040.dump` ; retour arrière : `git revert` du commit de mise à jour. Contrôlé : label d'image 4.5.1, conteneurs healthy, HTTP 200 en local et sur l'adresse tailnet. Postgres et Redis ont été recréés sur les digests de l'override (Postgres 16.15, Redis 7.4.11).
+- Pile de secours pi5max : backend et frontend passés en 4.5.1 le 2026-11-28 (mêmes digests que m720q), **sans essai de démarrage depuis la mise à jour**.
+- Historique : v4.1.2 depuis le 2026-11-02 (v4.1.1 avant), migration de base au démarrage (notes de version amont).
+- `compose.gsd-005.candidate.yaml` (ignoré) répète `mem_limit`, `security_opt` et `logging` des quatre services. Il n'est pas utilisé par `compose.yaml` ni par l'override.
 
 ## Sauvegardes
 
-- Script : `backup.sh`. Lancé chaque jour à 03:30 par la crontab de l'utilisateur m720q (`crontab -l`). Journal : `backups/backup.log`, qui reçoit la sortie standard et d'erreur de cette ligne de crontab (`2>&1`).
+- Script : `backup.sh`. Lancé chaque jour à 03:30 par la crontab de l'utilisateur m720q (via `cron-wrap` et le contrôle Rustrak `mailflow-backup`). Journal : `backups/backup.log`, qui reçoit la sortie standard et d'erreur de la ligne de crontab (`2>&1`) et une ligne horodatée `OK …` ou `ECHEC …` par exécution. Dernière écriture : 2026-11-28 03:30 (date du fichier ; contenu non lu) : le passage réel tourne.
 - Destination : `$HOME/mailflow/backups`, soit `backups/` dans ce dossier.
-- Méthode : `docker exec mailflow-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'` (format custom). Le fichier est écrit en `.dump.tmp`, vérifié, puis renommé en `mailflow-auto-AAAAMMJJ-HHMM.dump`. `umask 077` : fichiers en 600.
-- Rétention (depuis le 2026-11-02) : les 7 plus récents dumps **automatiques** au premier niveau de `backups/` : `mailflow-auto-*.dump` et, pendant la transition, l'ancien format `mailflow-AAAAMMJJ-0330.dump`. Les dumps manuels (`mailflow-AAAAMMJJ-HHMM.dump` hors 03:30, `failback-*`, `pre-failback-*`) ne sont ni comptés ni supprimés. Les sous-dossiers, comme `pre-4.0.5-20261025-211311/`, ne sont pas concernés.
-- Taille observée (7 dumps présents au 2026-10-30, `ls -l`) : de 17 321 393 à 18 468 524 octets, soit 17,3 à 18,5 Mo (10^6 octets), ou 16,5 à 17,6 Mio (2^20 octets).
+- Méthode : `docker exec mailflow-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'` (format custom), chaque `docker exec` sous `timeout` (900 s par défaut). Le fichier est écrit en `.dump.tmp`, vérifié, puis renommé en `mailflow-auto-AAAAMMJJ-HHMM.dump`. `umask 077` : fichiers en 600. Verrou `flock` : une seconde exécution simultanée échoue visiblement. Espace disque vérifié avant le dump : au moins deux fois la taille du dernier dump (plancher 100 Mo).
+- Rétention : les 7 plus récents dumps **automatiques** au premier niveau de `backups/` : `mailflow-auto-*.dump` et, pendant la transition, l'ancien format `mailflow-AAAAMMJJ-0330.dump`. Les dumps manuels (`mailflow-AAAAMMJJ-HHMM.dump` hors 03:30, `failback-*`, `pre-failback-*`) ne sont ni comptés ni supprimés par `backup.sh` ; un cron séparé (`mailflow-dumps-retention`, 04:15) supprime les dumps non automatiques de plus de 30 jours. Les sous-dossiers, comme `pre-4.0.5-20261025-211311/`, ne sont pas concernés.
 - Vérification du dump : taille non nulle, puis `docker exec -i mailflow-postgres pg_restore --list < "$TMP"` avec au moins une entrée `TABLE DATA`. Un seul chemin utilise les outils du conteneur : aucune dépendance Postgres sur l'hôte, aucune copie ni fichier temporaire dans le conteneur. En cas d'échec : dump `.tmp` retiré, ligne `ECHEC`, code de sortie 1, pas de rotation.
-- Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`. Faux Docker, HOME temporaire ; succès, permissions 600, rétention de sept dumps automatiques, conservation des manuels et quatre échecs simulés validés. Syntaxe `sh -n` valide. Le passage complet sur la base réelle reste à vérifier au cron.
+- Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`. Faux Docker, HOME temporaire ; succès, permissions 600, rétention de sept dumps automatiques, conservation des manuels et quatre échecs simulés validés. Syntaxe `sh -n` valide.
 - Vérification réelle en lecture seule : le dump existant `mailflow-20261102-1159.dump` est accepté par `pg_restore --list` via stdin dans le conteneur (34 entrées `TABLE DATA`). Cela ne prouve pas une restauration.
-- Journal : une ligne horodatée `OK …` ou `ECHEC …` par exécution dans `backups/backup.log` (vide à ce jour, dernière écriture du 2026-10-24).
-- Restauration : aucune procédure dans le dépôt. Le format `-Fc` se restaure en principe avec `pg_restore` (usage général de PostgreSQL). Restauration : non vérifié.
-- Autres lignes crontab (lues avec `crontab -l` le 2026-11-02, contenu des scripts non vérifié) : `backup-to-5max.sh` à 03:45 (remplace `backup-to-nuc.sh`, désactivé le 2026-10-31), `backup-watchdog.sh` à 08:00, `pihole/backup.sh` à 03:20 et `restore-drill-weekly.sh` le dimanche à 04:30.
-- Depuis le 2026-10-31 : `backup-to-5max.sh` (03:45) archive aussi ce dossier vers pi5max (`/mnt/ssd/m720q-backups`) et `mailflow-sync.sh` envoie un dump toutes les heures (voir « Redondance »).
+- Restauration : le format `-Fc` se restaure avec `pg_restore` dans une base recréée (`dropdb --force --if-exists` puis `createdb`, puis `pg_restore --no-owner --exit-on-error --single-transaction`), comme à l'étape 4/8 de `mailflow-failback.sh` (voir TEST-BASCULE.md). Restauration complète d'un dump nocturne : non testée.
+- Autres lignes crontab (lues avec `crontab -l` le 2026-11-28) : `backup-to-5max.sh` à 03:45 (archive ce dossier vers pi5max, `/mnt/ssd/m720q-backups`), `backup-watchdog.sh` à 08:00 (alerte si une sauvegarde manque ou est périmée), `mailflow-sync.sh` toutes les 10 minutes et `mailflow-failback.sh guard` au démarrage (voir « Redondance »), `mailflow-dumps-retention` à 04:15 (dumps manuels de plus de 30 jours), `restore-drill-weekly.sh` le dimanche à 04:30.
 - Dumps hors horaire observés : `mailflow-20261027-2137`, `mailflow-20261028-1414`, `mailflow-20261030-2036`, `mailflow-20261102-1159` (ce dernier est la sauvegarde avant mise à jour 4.1.2). Lancement manuel, non vérifié pour les autres.
 
 ## Redondance sur pi5max (ajouté le 2026-10-31)
@@ -93,49 +91,55 @@ Le fichier `.env` est à la racine, ignoré par git. Son contenu n'est pas docum
 Principe : actif/passif. m720q sert MailFlow ; pi5max (Orange Pi 5 Max, DietPi, aarch64, alias SSH `pihole`, nœud Tailscale `pihole`, 100.114.54.27) garde une copie prête, **arrêtée**. Ne jamais faire tourner les deux piles en même temps (clients IMAP en double sur les mêmes boîtes).
 
 - **Adresse** : Service Tailscale `svc:mailflow` (TCP 443, HTTPS automatique), défini via l'API le 2026-10-31 (client OAuth temporaire supprimé le jour même, accès vérifié révoqué : HTTP 401). m720q et pi5max portent l'étiquette `tag:mailflow-host` (nécessaire pour héberger un Service ; elles ne sont plus rattachées au compte utilisateur, retirer l'étiquette demande une ré-authentification). Règle d'accès : `autoApprovers.services` pour cette étiquette et un grant `* → svc:mailflow` port 443. L'ancienne règle (tout autorisé) est sauvegardée dans `~/tailscale-admin/acl-2026*.hujson`. Si deux hôtes annoncent le service, le trafic est réparti entre eux : un seul doit l'annoncer.
-- **Données** : `~/mailflow-sync.sh` (m720q, cron toutes les heures à H+5, journal `~/mailflow-sync.log`) envoie un `pg_dump -Fc` vers `pihole:~/mailflow/backups-hourly/` (24 gardés, 600). Distinct de `backup.sh` (nocturne, 7 gardés). Perte maximale : environ 1 heure de réglages et de cache MailFlow (les mails restent sur les serveurs IMAP). Les sessions Redis ne sont pas copiées : reconnexion après bascule.
-- **Pile de secours** : `~/mailflow` sur pi5max, restauré depuis l'archive nocturne (compose, override et `.env` identiques à m720q), images épinglées par digest (multi-arch, tirées). Son `compose.override.yaml` a `APP_URL`/`FRONTEND_URL` = `https://mailflow.taild49e80.ts.net` (sauvegarde `.bak-pre-service-20261031`).
-- **Bascule** (pi5max) : `~/mailflow/mailflow-failover.sh up [--force] | down | status`. `up` refuse si m720q répond (contrôle par l'IP tailnet 100.66.86.108, car pi5max ne résout pas les noms MagicDNS), restaure le dernier dump horaire dans une base neuve, démarre la pile et annonce `svc:mailflow`.
-- **Retour** (m720q) : `~/mailflow-failback.sh back` arrête m720q, arrête front/back sur pi5max, exporte sa base, fait une sauvegarde de sécurité `backups/pre-failback-*.dump`, restaure avec `pg_restore --clean --if-exists --no-owner --single-transaction --exit-on-error`, redémarre m720q, réannonce le Service, puis exécute `down` sur pi5max. `~/mailflow-failback.sh guard` (cron `@reboot`) arrête front/back de m720q et retire l'annonce si pi5max sert MailFlow. Un chevauchement d'environ une minute est possible au redémarrage (Docker relance les conteneurs avant le garde-fou).
-- **Alerte** : bloc ajouté dans `/root/surveillance.sh` de pi5max (cron toutes les 15 min, notification téléphone via ntfy quand la liste des problèmes change) : deux essais HTTPS sur `m720q…:10000` espacés de 20 s. Sauvegarde du script : `/root/surveillance.sh.bak-20261031`. Indépendant de m720q (le watchdog `backup-watchdog.sh` de m720q passe par le conteneur hermes de m720q et se tait si m720q tombe).
-- **Vérifié le 2026-10-31** : accès à `https://mailflow.taild49e80.ts.net/` confirmé par Alex (fonctionne très bien) ; restauration d'un vrai dump dans `postgres:16-alpine` sur pi5max (34 tables, comme m720q) ; Service joignable depuis le nuc (HTTP 200) ; refus de `up` tant que m720q répond ; envoi horaire des dumps ; alerte simulée sur mauvaise IP.
+- **Données** : `~/mailflow-sync.sh` (m720q, cron toutes les 10 minutes, journal `~/mailflow-sync.log`) envoie un `pg_dump -Fc` vers `pihole:~/mailflow/backups-hourly/` (120 gardés, soit ~20 h de profondeur, 600). Validation avant envoi : `pg_restore --list` dans le conteneur, refus d'un dump de moins de 50 % du précédent, purge des `.tmp`. Se coupe tout seul si le marqueur `.standby-active` est posé (bascule en cours) ou si la pile de secours est active sur pi5max : un dump de la base m720q gelée ne doit jamais devenir le « latest » là-bas. Distinct de `backup.sh` (nocturne, 7 gardés). Perte maximale : environ 10 minutes de réglages et de cache MailFlow (les mails restent sur les serveurs IMAP). Redis n'est plus utilisé par le backend depuis la 4.4 ; une reconnexion reste à prévoir après la bascule et après le retour.
+- **Pile de secours** : `~/mailflow` sur pi5max, restauré depuis l'archive nocturne. `compose.yaml` adapté : copie de celui de m720q **sans le service Redis** (inutilisé depuis la 4.4). `compose.override.yaml` : mêmes digests backend et frontend que m720q (4.5.1, 2026-11-28) ; postgres en digest multi-arch (différent de celui de m720q, même version 16 supposée : non vérifié). `APP_URL`/`FRONTEND_URL` = adresse du Service.
+- **Bascule** (pi5max) : `~/mailflow/mailflow-failover.sh up [options] | down | status`. Quatre refus possibles avant toute destruction : l'**arbitre** (`pihole:~/standby/arbitre.sh`, demande à zero-sentinel — Gatus — s'il voit encore la machine m720q par ping LAN, SSH ou tailnet ; REFUS tant qu'elle est joignable, REFUS aussi si la sentinelle est injoignable : pi5max est peut-être lui-même isolé), la pile de secours déjà active ici (`--force-standby` pour réinitialiser), la **sonde HTTP** (code 2xx-4xx sur `https://m720q…:10000/`, par l'IP tailnet 100.66.86.108 car pi5max ne résout pas les noms MagicDNS), et le **dump** (absent, vieux de plus de 26 h ou illisible ; `--force-dump-age`). Options : `--force-arbitre`, `--force-sonde`, `--force-dump-age`, `--force-standby` ; `--force` = `--force-arbitre` seulement (les autres gardes restent actives). Puis : export de sécurité du volume Postgres existant (`backups-hourly/pre-up-*.dump`, 3 gardés) avant `down -v`, restauration du dernier dump dans une base neuve, `up -d`, annonce `svc:mailflow`, préchauffage du certificat.
+- **Retour** (m720q) : `~/mailflow-failback.sh back` enchaîne 8 étapes : 1/8 arrêt de MailFlow sur m720q ; 2/8 arrêt de l'écriture sur pi5max (frontend/backend) et export de sa base (validé : plus de 1 Mo et `pg_restore --list`) ; 3/8 sauvegarde de sécurité `backups/pre-failback-*.dump` ; 4/8 remise à zéro de la base m720q (`dropdb --force --if-exists` puis `createdb`) et restauration (`pg_restore --no-owner --exit-on-error --single-transaction`) ; 5/8 redémarrage backend (300 s) puis frontend (180 s) avec healthchecks ; 6/8 retrait de l'annonce svc:mailflow sur pi5max ; 7/8 annonce par m720q et retrait du marqueur `.standby-active` (la synchro repart) ; 8/8 arrêt complet de la pile de secours (`mailflow-failover.sh down`). `~/mailflow-failback.sh guard` (cron `@reboot`) coupe l'annonce svc:mailflow locale sans condition au boot (la config tailscaled survit au reboot), puis surveille 15 min : si pi5max sert MailFlow, arrête la pile m720q et pose le marqueur `.standby-active` (suspend la synchro) ; ré-annonce le primaire seulement après confirmation SSH du secours arrêté. Un chevauchement d'environ une minute est possible au redémarrage (Docker relance les conteneurs avant le garde-fou).
+- **Alerte** : bloc ajouté dans `/root/surveillance.sh` de pi5max (cron toutes les 15 min, notification téléphone via ntfy quand la liste des problèmes change) : deux essais HTTPS sur `m720q…:10000` espacés de 20 s. Indépendant de m720q. Côté m720q : `sync-watchdog.sh` (cron horaire à :40 ; primaire hermes, repli `telegram-alert.sh`) alerte si le dernier OK de la synchro mailflow date de plus de 3 h (déduplication 6 h) ; `surveiller-reception.sh` (cron toutes les 15 min, sans moniteur Rustrak pour l'instant, journal `~/surveiller-reception.log`, alerte via `telegram-alert.sh`) détecte les boîtes qui ne reçoivent plus (voir « Une boîte ne reçoit plus »).
+- **Vérifié le 2026-10-31** : accès à l'adresse du Service confirmé par l'utilisateur (fonctionne très bien) ; restauration d'un vrai dump dans `postgres:16-alpine` sur pi5max (34 tables, comme m720q) ; Service joignable depuis le nuc (HTTP 200) ; refus de `up` tant que m720q répond ; envoi horaire des dumps ; alerte simulée sur mauvaise IP.
 - **Bascule en conditions réelles** : artefacts de bascule présents du 2026-11-01 (`backups/failback-20261101-0940.dump` et `backups/pre-failback-20261101-0940.dump`, créés à 09:40), résultat non documenté (aucun journal ni compte rendu dans le dépôt ; ces fichiers prouvent qu'un `back` a démarré, pas qu'il a abouti). Comportement du Service quand m720q tombe vraiment : non testé.
+- **Au 2026-11-28** : secours en 4.5.1 (mêmes digests backend/frontend que m720q), pile arrêtée, rien d'annoncé (`tailscale serve status` : aucune config), aucun conteneur mailflow. Essai de démarrage depuis la mise à jour : pas fait.
 - **Limite connue** : pi5max n'utilise pas MagicDNS (`CorpDNS` désactivé) et n'atteint pas le Service depuis lui-même (test par nom et par VIP en échec le 2026-10-31).
 
-## Points connus (état au 2026-10-30, mis à jour le 2026-11-02 là où indiqué)
+## Une boîte ne reçoit plus (ajouté le 2026-11-28)
+
+Symptôme : plus aucun message n'arrive dans une boîte, alors que le conteneur backend est healthy. Cause connue : sessions IMAP mortes dans le pool du backend (incident du 25 au 28/11/2026) ; les journaux tournent en boucle sur « Reconcile: could not open <compte>/<dossier>: Connection not available ».
+
+Action : `docker restart mailflow-backend` (quelques secondes de coupure, pas de perte de données).
+
+Vérification : les nouveaux messages arrivent dans la boîte ; plus d'erreur « Reconcile: could not open » dans `docker logs --since 2h mailflow-backend` ; le message « retour à la normale » arrive dans les 2 h.
+
+Détection automatique : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, sans moniteur Rustrak pour l'instant, journal `~/surveiller-reception.log`) compte ces erreurs par domaine et alerte via `telegram-alert.sh` : 10 erreurs sur 2 h, étalées sur au moins 45 min = échec persistant ; au plus une alerte par compte toutes les 6 h ; retour à la normale annoncé après une fenêtre entière sans erreur. Se coupe tout seul pendant une bascule (marqueur `.standby-active`). Pas de redémarrage automatique : le message dit quoi faire.
+
+## Points connus (état au 2026-10-30, mis à jour le 2026-11-28 là où indiqué)
 
 - Pas de dump `mailflow-20261030-0330.dump` (présents : `20261029-0330` et `20261030-2036`). Cause : non vérifiée.
-- `backups/backup.log` fait 0 octet, dernière modification le 2026-10-24 à 03:30:01. L'ancienne version de `backup.sh` n'écrivait rien en cas de succès : un journal vide ne prouve ni succès ni échec. La nouvelle version écrit une ligne par exécution (non encore exécutée).
 - `backups/pre-4.0.5-20261025-211311/` est hors rétention. Il contient `mailflow.dump` (16,5 Mio, `ls -lh`), `table-counts.json`, `docker-compose.yml`, `docker-compose.override.yml` et un fichier nommé `.env` (contenu non lu). Le dossier est en 700, le fichier `.env` en 600 (contrôlé le 2026-11-02, contenu non lu).
 - `backups/ai_config-20261028-182903.json` contient un champ de clé d'API en clair (valeur non reproduite ici, fichier non lu). Il a été passé de 664 à 600 le 2026-11-02. Le fichier reste présent : suppression ou archivage chiffré à décider.
-- Les sauvegardes sont dans le dossier du projet, ignoré par git (`backups/` dans `.gitignore`). Une copie hors de ce dossier est faite vers pi5max par `backup-to-5max.sh` (03:45, voir ci-dessous) : contenu exact non vérifié.
-- Les dumps contiennent des données de messagerie (commentaire de `backup.sh`, l. 4).
+- Les sauvegardes sont dans le dossier du projet, ignoré par git (`backups/` dans `.gitignore`). Une copie hors de ce dossier est faite vers pi5max par `backup-to-5max.sh` (03:45, voir « Redondance »).
+- Les dumps contiennent des données de messagerie (commentaire de `backup.sh`).
 
 ## Points ouverts (décisions hors de ce dépôt)
 
 - Profil `https` : incompatibilité avec `NGINX_TLS=off` (voir « Accès et réseau ») non vérifiée par un test.
-- Fichiers `*.bak-*` et candidat à supprimer ou archiver après contrôle.
-- `compose.override.yaml` est du JSON dans un fichier `.yaml` : passage en YAML à décider.
+- Fichiers à trier : plus aucun `.bak-*` sur m720q (supprimés) ; restent `compose.gsd-005.candidate.yaml` ici et les `.bak-*` du secours.
 - En-tête de `compose.yaml` à corriger.
 - Pas de `.env.example`.
 - Valeur de `TRUST_PROXY_HOPS` à confirmer.
 - Échec de `ENCRYPTION_KEY` vide : à décider (échec immédiat ou comportement actuel).
-- Digests effectifs et version MailFlow à réconcilier.
-- Premier passage réel de la nouvelle version de `backup.sh` (vérification + journal) à contrôler après le cron de 03:30. Passage progressif des anciens dumps `mailflow-*-0330.dump` au nouveau nommage.
 - Cause de l'absence du dump du 2026-10-30 03:30 à identifier.
 - Suppression ou archivage chiffré de `backups/ai_config-20261028-182903.json` (permissions déjà en 600).
-- Redondance : test réel de bascule et de retour ; alerte « nuc (secours DNS) ne repond plus » préexistante dans la surveillance de pi5max.
+- Redondance : test réel de bascule et de retour à refaire avec la procédure à jour (le retour du 2026-11-01 est resté sans compte rendu) ; essai de démarrage du secours en 4.5.1 à faire ; alerte « nuc (secours DNS) ne repond plus » préexistante dans la surveillance de pi5max.
 
 ## Non vérifié
 
-- Contenu de `.env` et des fichiers `.env.bak-*`.
+- Contenu de `.env` (les `.env.bak-*` ont été supprimés).
 - Contenu de `backup-to-5max.sh`, `backup-watchdog.sh` et `pihole/backup.sh`.
-- Comportement du backend (code absent du dépôt).
-- État réel des conteneurs et des volumes.
-- Restaurabilité des dumps.
+- Comportement du backend (code absent du dépôt) : cookie de session, `TRUST_PROXY_HOPS`, sessions sans Redis, `ENCRYPTION_KEY` vide.
+- Restaurabilité complète des dumps (le sommaire `pg_restore --list` ne prouve pas une restauration).
 
 ### Mise à jour 2026-10-31 (après les tests sur Kanban-AO et OpenTodo)
-- `mailflow-failover.sh` (pi5max) utilise maintenant `sudo -n tailscale serve` (sans cela, l'annonce échouait : dietpi n'est pas opérateur), attend le certificat HTTPS de l'adresse avant de rendre la main, et son contrôle « m720q répond ? » regarde le code HTTP (< 500). Sauvegarde : `mailflow-failover.sh.bak-20261031b`. Le bloc d'alerte de `/root/surveillance.sh` utilise la même règle.
+- `mailflow-failover.sh` (pi5max) utilise maintenant `sudo -n tailscale serve` (sans cela, l'annonce échouait : dietpi n'est pas opérateur), attend le certificat HTTPS de l'adresse avant de rendre la main, et son contrôle « m720q répond ? » regarde le code HTTP (< 500). Sauvegarde : `mailflow-failover.sh.bak-20261031b` (toujours présent sur pi5max). Le bloc d'alerte de `/root/surveillance.sh` utilise la même règle.
 - `up` et `back` de MailFlow en réel : voir « Bascule en conditions réelles » ci-dessus, résultat non documenté (même méthode que celle validée sur Kanban-AO et OpenTodo, voir `~/RESTORE-RUNBOOK.md`).
 
 ## Correctifs bascule du 2026-11-01 (audit + tests de restaurabilité)
@@ -151,17 +155,17 @@ Principe : actif/passif. m720q sert MailFlow ; pi5max (Orange Pi 5 Max, DietPi, 
   explicites (trap ERR) avec instructions de reprise.
 - mailflow-sync.sh : skip si marqueur présent ou pile de secours active sur pi5max ; verrou flock ;
   ConnectTimeout ; validation pg_restore --list ; refuse un dump < 50 % du précédent ; purge des .tmp.
-- Sauvegardes des versions précédentes : *.bak-20261101 (m720q) et
-  pihole:~/mailflow/mailflow-failover.sh.bak-20261101.
+- Sauvegardes des versions précédentes faites ce jour-là : sur pi5max
+  (`mailflow-failover.sh.bak-20261101`, toujours présent) ; celles de m720q ont été supprimées depuis.
 - Vérifié : up refuse quand m720q répond (HTTP 200) ; syntaxe bash validée sur les trois scripts.
 - Reste : documenter le résultat de la bascule/retour du 2026-11-01 (artefacts présents, voir TEST-BASCULE.md pour la procédure).
 
-
 ## Rustrak : erreurs du backend (ajouté le 2026-11-25, m720q seulement)
 
-- **Principe** : aucun fork du code tiers. `compose.rustrak.yaml` ajoute au service `backend` `NODE_OPTIONS=--import /opt/rustrak/instrument.mjs`, monte `./rustrak` en lecture seule sur `/opt/rustrak` et rattache le conteneur au réseau externe `rustrak` (le pare-feu hôte bloque conteneur → hôte). Activation par `COMPOSE_FILE=compose.yaml:compose.override.yaml:compose.rustrak.yaml` dans `.env` ; le DSN est `RUSTRAK_DSN_MAILFLOW` dans `.env` (non versionné, 600, copié depuis `~/projects/rustrak/secrets/dsn.env`). Sauvegarde du `.env` précédent : `.env.bak-pre-rustrak-20261125`.
+- **Principe** : aucun fork du code tiers. `compose.rustrak.yaml` ajoute au service `backend` `NODE_OPTIONS=--import /opt/rustrak/instrument.mjs`, monte `./rustrak` en lecture seule sur `/opt/rustrak` et rattache le conteneur au réseau externe dédié `rustrak-mailflow` (créé par `~/projects/rustrak/scripts/networks.sh` ; seul le conteneur rustrak y est aussi branché ; DSN inchangé : `rustrak:8080`). Activation par `COMPOSE_FILE=compose.yaml:compose.override.yaml:compose.rustrak.yaml` dans `.env` ; le DSN est `RUSTRAK_DSN_MAILFLOW` dans `.env` (non versionné, 600, copié depuis `~/projects/rustrak/secrets/dsn.env`). Sauvegarde du `.env` précédent faite ce jour-là, depuis supprimée.
 - **Ce qui part vers Rustrak (projet 13)** : erreurs seulement (`tracesSampleRate: 0`, aucune intégration par défaut, pas d'OpenTelemetry, pas de breadcrumbs) : exceptions non attrapées, et les deux `console.error` du backend « Unhandled route error: » (gestionnaire d'erreurs Express) et « Unhandled promise rejection: ». Erreurs IMAP/DNS bruyantes ignorées (`ENOTFOUND`, `EAI_AGAIN`, `ECONNRESET`, `ETIMEDOUT`, « Connection not available », etc.). `beforeSend` retire requête, en-têtes, cookies, breadcrumbs, extra, user, variables, contexte source ; message libre remplacé par `[redacted]` ; adresses mail, jetons et paramètres d'URL masqués dans la valeur des exceptions.
 - **SDK** : `@sentry/node` 10.78.0 épinglé (`rustrak/package.json` + `package-lock.json`). `rustrak/node_modules/` n'est pas versionné : après un clone, `cd rustrak && npm ci --omit=dev --ignore-scripts`. Sans `node_modules` ou sans DSN, `instrument.mjs` ne fait rien et le backend démarre normalement (vérifié dans l'image).
 - **Tests** : `cd rustrak && npm test` (node:test, dont un test de bout en bout avec le vrai SDK et un transport factice).
-- **pi5max** : rien n'est propagé automatiquement (`mailflow-sync.sh` n'envoie que des dumps, `backup-to-5max.sh` archive dans `/mnt/ssd/m720q-backups`, le dépôt de pi5max n'a pas de remote). **Ne pas recopier** sur pi5max les lignes `COMPOSE_FILE` et `RUSTRAK_DSN_MAILFLOW` du `.env` : le réseau `rustrak` n'y existe pas et `mailflow-failover.sh up` échouerait. Copier `compose.yaml`/`compose.override.yaml` reste sans risque (la surcouche est dans un fichier séparé).
-- **Retour arrière** : retirer les 3 lignes Rustrak de `.env` (ou restaurer `.env.bak-pre-rustrak-20261125`), puis `docker compose up -d --no-deps backend` ; `git revert` du commit pour les fichiers. Dump pris avant la recréation : `backups/mailflow-pre-rustrak-20261125-1354.dump`.
+- **pi5max** : rien n'est propagé automatiquement (`mailflow-sync.sh` n'envoie que des dumps, `backup-to-5max.sh` archive dans `/mnt/ssd/m720q-backups`, le dépôt de pi5max n'a pas de remote). **Ne pas recopier** sur pi5max les lignes `COMPOSE_FILE` et `RUSTRAK_DSN_MAILFLOW` du `.env` : le réseau `rustrak-mailflow` n'y existe pas (vérifié le 2026-11-28 : seuls bridge/host/none) et `mailflow-failover.sh up` échouerait. Copier `compose.yaml`/`compose.override.yaml` reste sans risque (la surcouche est dans un fichier séparé).
+- **Retour arrière** : retirer les 3 lignes Rustrak de `.env`, puis `docker compose up -d --no-deps backend` ; `git revert` du commit pour les fichiers. Dump pris avant la recréation : `backups/mailflow-pre-rustrak-20261125-1354.dump`.
+- **Réception** : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, sans moniteur Rustrak pour l'instant, journal `~/surveiller-reception.log`) — voir « Une boîte ne reçoit plus ».
