@@ -123,7 +123,6 @@ export async function initRustrak({
   env = process.env,
   load = () => import('@sentry/node'),
   consoleObj = console,
-  extraOptions = {},
 } = {}) {
   try {
     const dsn = `${env.RUSTRAK_DSN ?? ''}`.trim();
@@ -147,10 +146,8 @@ export async function initRustrak({
       ],
       beforeSend: scrubEvent,
       beforeSendTransaction: () => null,
-      ...extraOptions,
     });
     hookConsoleError(consoleObj, (err, source) => {
-      if (isNoisy(err)) return;
       Sentry.withScope((scope) => {
         scope.setTag('source', source);
         Sentry.captureException(err);

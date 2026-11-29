@@ -141,11 +141,11 @@ test('bout en bout avec le vrai @sentry/node : l evenement envoye est nettoye', 
   const c = fakeConsole();
   const ok = await initRustrak({
     env: { RUSTRAK_DSN: 'http://k@127.0.0.1:9/13' },
-    load: async () => Sentry,
+    load: async () => ({ ...Sentry, init: (options) => Sentry.init({ ...options, transport }) }),
     consoleObj: c,
-    extraOptions: { transport },
   });
   assert.equal(ok, true);
+  c.error('Unhandled route error:', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }));
   c.error('Unhandled route error:', new Error('boom pour carol@ex.com'));
   await Sentry.flush(2000);
   assert.equal(sent.length, 1);
