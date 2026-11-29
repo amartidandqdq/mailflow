@@ -19,7 +19,7 @@ const NOISY_RX = [
   /socket hang up/i,
   /Socket timeout/i,
   /Unexpected close/i,
-  /\bE(?:NOTFOUND|AI_AGAIN|CONNRESET|TIMEDOUT|CONNREFUSED|HOSTUNREACH|NETUNREACH)\b/,
+  new RegExp(`\\b(?:${[...NOISY_CODES].join('|')})\\b`),
 ];
 
 const ALLOWED_TAGS = new Set(['source']);
