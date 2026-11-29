@@ -41,9 +41,9 @@ UTILITIES = ("sh bash date mkdir touch chmod rm mv ls head tail cat grep awk "
 class BackupTests(unittest.TestCase):
     def setUp(self):
         self.root, self.script, path = make_sandbox(
-            self, "backup.sh", "mailflow/backup.sh",
+            self, "backup.sh",
             {"docker": DOCKER, "df": DF}, UTILITIES)
-        self.dumps = self.root / "mailflow" / "backups"
+        self.dumps = self.root / "backups"
         self.dumps.mkdir()
         (self.root / "home").mkdir()
         # HOME elsewhere: the script must keep its dumps next to itself.

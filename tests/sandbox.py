@@ -12,14 +12,13 @@ import tempfile
 REPO = Path(__file__).resolve().parents[1]
 
 
-def make_sandbox(test, script, copy_to, fakes, utilities):
+def make_sandbox(test, script, fakes, utilities):
     """Return (root, script copy, PATH) for a sandbox removed after `test`."""
     temp = tempfile.TemporaryDirectory(prefix="mailflow-test-")
     test.addCleanup(temp.cleanup)
     root = Path(temp.name)
 
-    copy = root / copy_to
-    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy = root / script
     shutil.copyfile(REPO / script, copy)
     copy.chmod(0o700)
 
