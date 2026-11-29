@@ -1,47 +1,34 @@
 # Configuration locale de production, chargée automatiquement avec compose.yaml.
+x-durcissement: &durcissement
+  security_opt:
+    - "no-new-privileges:true"
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-url-tailnet: &url-tailnet "https://mailflow.taild49e80.ts.net"
+
 services:
   backend:
+    <<: *durcissement
     image: "ghcr.io/maathimself/mailflow-backend@sha256:1376df954db75ccd127d6937c24c1bf7f4183fc4e141f75b66e22c9bd2dc1998"
     environment:
-      APP_URL: "https://mailflow.taild49e80.ts.net"
-      FRONTEND_URL: "https://mailflow.taild49e80.ts.net"
+      APP_URL: *url-tailnet
+      FRONTEND_URL: *url-tailnet
     mem_limit: "2g"
-    security_opt:
-      - "no-new-privileges:true"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
   frontend:
+    <<: *durcissement
     image: "ghcr.io/maathimself/mailflow-frontend@sha256:bda596d18aabb510a3e88d82871e5b709914666c2ee5347e58e2169f2c9ba1c1"
     environment:
       NGINX_TLS: "off"
     mem_limit: "256m"
-    security_opt:
-      - "no-new-privileges:true"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
   postgres:
+    <<: *durcissement
     image: "postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"
     mem_limit: "2g"
-    security_opt:
-      - "no-new-privileges:true"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
   redis:
+    <<: *durcissement
     image: "redis@sha256:57e4255cc971b1c8d6f8a6ca283ac01bc3ecdd914273ef6bfaede87aaecd6541"
     mem_limit: "1g"
-    security_opt:
-      - "no-new-privileges:true"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"

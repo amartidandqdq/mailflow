@@ -1,13 +1,6 @@
-# MailFlow — pre-built image install
-#
-# Quick start:
-#   curl -o docker-compose.yml https://raw.githubusercontent.com/maathimself/mailflow/main/docker-compose.ghcr.yml
-#   curl -o .env               https://raw.githubusercontent.com/maathimself/mailflow/main/.env.example
-#   # edit .env, then:
-#   docker compose up -d
-#
-# To pin a specific version instead of latest, set MAILFLOW_VERSION in your .env:
-#   MAILFLOW_VERSION=1.0.0
+# MailFlow on m720q — base file, adapted from upstream docker-compose.ghcr.yml (maathimself/mailflow).
+# Images are pinned by digest in compose.override.yaml (loaded automatically), so MAILFLOW_VERSION
+# has no effect on backend and frontend here. Run and maintenance: see README.md.
 
 services:
 
@@ -100,7 +93,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-mailflow} -d mailflow"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-mailflow} -d ${DB_NAME:-mailflow}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -130,8 +123,7 @@ services:
       - mailflow
 
   # ── Caddy (automatic HTTPS via Let's Encrypt — optional) ────────────────────
-  # Use docker-compose.https.yml to avoid the port conflict with the frontend:
-  #   docker compose -f docker-compose.yml -f docker-compose.https.yml --profile https up -d
+  # Not used on m720q (access goes through Tailscale); untested with NGINX_TLS=off, see README.
   # Requires DOMAIN, ACME_EMAIL, and APP_URL to be set in .env, and ports 80/443 open.
   caddy:
     profiles: ["https"]
