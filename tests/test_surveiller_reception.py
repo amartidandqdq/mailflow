@@ -1,20 +1,13 @@
 """Offline tests for surveiller-reception.sh. Run: python3 -m unittest discover -s tests -v.
 
-The script under test is copied into a temporary root and run with a minimal
-environment: HOME points at the temp root, PATH holds only a directory of fake
-commands (docker, logger) plus a directory of symlinks to harmless utilities,
-and a fake telegram-alert.sh sits in the temp HOME. Nothing here touches the
-real system, Docker or Telegram.
+HOME is the sandbox root, where a fake telegram-alert.sh records each message;
+fake docker and logger replace the real ones. Nothing touches Docker or Telegram.
 """
-import os
-import shutil
 import subprocess
-import tempfile
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "surveiller-reception.sh"
+from sandbox import make_sandbox
 
 DOMAIN = "outlook.example"
 ACCOUNT = f"u***@{DOMAIN}"
@@ -76,40 +69,19 @@ UTILITIES = ("bash", "basename", "cat", "date", "dirname", "grep", "mkdir",
 
 class SurveillerReceptionTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="mailflow-reception-test-")
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-
-        # Copy of the script: its standby marker is looked up next to itself,
-        # so the copy keeps the test away from the real repository.
-        self.script = self.root / "surveiller-reception.sh"
-        shutil.copyfile(SCRIPT, self.script)
-        self.script.chmod(0o700)
-
-        bin_dir = self.root / "bin"
-        bin_dir.mkdir()
-        for name, content in (("docker", FAKE_DOCKER), ("logger", FAKE_LOGGER)):
-            fake = bin_dir / name
-            fake.write_text(content)
-            fake.chmod(0o700)
-
+        self.root, self.script, path = make_sandbox(
+            self, "surveiller-reception.sh", "surveiller-reception.sh",
+            {"docker": FAKE_DOCKER, "logger": FAKE_LOGGER}, UTILITIES)
         telegram = self.root / "telegram-alert.sh"
         telegram.write_text(FAKE_TELEGRAM)
         telegram.chmod(0o700)
-
-        util_dir = self.root / "util"
-        util_dir.mkdir()
-        for name in UTILITIES:
-            found = shutil.which(name)
-            self.assertTrue(found, f"utilitaire manquant pour le bac à sable : {name}")
-            (util_dir / name).symlink_to(found)
 
         self.telegram_log = self.root / "telegram.log"
         self.logger_log = self.root / "logger.log"
         self.state_dir = self.root / ".local" / "state" / "surveiller-reception"
         self.env = {
             "HOME": str(self.root),
-            "PATH": f"{bin_dir}:{util_dir}",
+            "PATH": path,
             "DOCKER_MODE": "healthy",
             "SEND_MODE": "ok",
             "NORMAL_LOG": NORMAL_LOG,
@@ -140,6 +112,12 @@ class SurveillerReceptionTests(unittest.TestCase):
     def test_isolated_cycle_stays_under_threshold(self):
         # One full dead cycle (9 folders) is a blip, not a persistent failure.
         result = self.run_script(docker="blip")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.telegram_calls(), [])
+
+    def test_spread_errors_below_threshold_stay_silent(self):
+        # Two dead cycles an hour apart: 18 errors, under a threshold of 19.
+        result = self.run_script(docker="dead", SEUIL="19")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.telegram_calls(), [])
 

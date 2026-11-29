@@ -93,6 +93,8 @@ test('erreurs IMAP/DNS bruyantes ignorees', () => {
   assert.equal(isNoisy(Object.assign(new Error('Socket timeout'), { code: 'ETIMEOUT' })), true);
   assert.equal(isNoisy(new Error('relation "messages" does not exist')), false);
   assert.equal(scrubEvent({ exception: { values: [{ type: 'Error', value: 'getaddrinfo EAI_AGAIN x' }] } }, { originalException: dns }), null);
+  const pipe = Object.assign(new Error('write failed'), { code: 'EPIPE' });
+  assert.equal(scrubEvent({ exception: { values: [{ type: 'Error', value: 'write failed' }] } }, { originalException: pipe }), null);
 });
 
 test('redact : adresses, jetons, requetes', () => {
