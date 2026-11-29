@@ -4,9 +4,6 @@
 
 services:
 
-  # ── Frontend (nginx — serves React SPA + proxies API) ───────────────────────
-  # Exposes HTTPS on APP_PORT and HTTP on APP_HTTP_PORT.
-  # HTTP is intended for use behind a reverse proxy that terminates TLS.
   frontend:
     image: ghcr.io/maathimself/mailflow-frontend:${MAILFLOW_VERSION:-latest}
     container_name: mailflow-frontend
@@ -31,7 +28,6 @@ services:
     networks:
       - mailflow
 
-  # ── Backend API ──────────────────────────────────────────────────────────────
   backend:
     image: ghcr.io/maathimself/mailflow-backend:${MAILFLOW_VERSION:-latest}
     container_name: mailflow-backend
@@ -81,7 +77,6 @@ services:
     networks:
       - mailflow
 
-  # ── PostgreSQL ───────────────────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
     container_name: mailflow-postgres
@@ -101,7 +96,7 @@ services:
     networks:
       - mailflow
 
-  # ── Redis (sessions + caching) ───────────────────────────────────────────────
+  # Unused by the backend since 4.4; kept from the upstream compose (see README).
   redis:
     image: redis:7-alpine
     container_name: mailflow-redis
