@@ -95,7 +95,7 @@ export function scrubEvent(event, hint) {
 }
 
 export function hookConsoleError(consoleObj, capture) {
-  if (!consoleObj || consoleObj[HOOKED]) return;
+  if (consoleObj[HOOKED]) return;
   const original = consoleObj.error;
   consoleObj.error = function rustrakConsoleError(...args) {
     const result = original.apply(this, args);
