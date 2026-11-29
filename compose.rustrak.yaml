@@ -1,5 +1,5 @@
 # Surcouche Rustrak, m720q SEULEMENT (activee par COMPOSE_FILE dans .env).
-# Ne pas activer sur pi5max : le reseau externe "rustrak" n'y existe pas et `docker compose up` echouerait.
+# Ne pas activer sur pi5max : le reseau externe "rustrak-mailflow" n'y existe pas et `docker compose up` echouerait.
 # Erreurs du backend (code tiers, sans fork) : NODE_OPTIONS --import d'un petit fichier monte en lecture seule.
 # DSN : RUSTRAK_DSN_MAILFLOW dans .env (non versionne) ; vide = aucune instrumentation.
 services:

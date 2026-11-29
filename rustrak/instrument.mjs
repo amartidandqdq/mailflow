@@ -3,6 +3,4 @@
 try {
   const { initRustrak } = await import('./rustrak-mailflow.mjs');
   await initRustrak();
-} catch {
-  // fail-open
-}
+} catch {}

@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import {
   initRustrak,
   scrubEvent,
-  isNoisy,
   hookConsoleError,
   redact,
 } from '../rustrak-mailflow.mjs';
@@ -19,7 +18,7 @@ function fakeSentry() {
     onUncaughtExceptionIntegration: integration('OnUncaughtException'),
     linkedErrorsIntegration: integration('LinkedErrors'),
     dedupeIntegration: integration('Dedupe'),
-    withScope: (fn) => fn({ setTag: () => {}, setFingerprint: () => {} }),
+    withScope: (fn) => fn({ setTag: () => {} }),
     captureException: (err) => calls.captured.push(err),
   };
 }
@@ -85,14 +84,21 @@ test('hook console.error : fail-open si la capture echoue, et idempotent', () =>
 });
 
 test('erreurs IMAP/DNS bruyantes ignorees', () => {
-  const dns = Object.assign(new Error('getaddrinfo ENOTFOUND imap.example.com'), { code: 'ENOTFOUND' });
-  assert.equal(isNoisy(dns), true);
-  assert.equal(isNoisy(Object.assign(new Error('x'), { code: 'EAI_AGAIN' })), true);
-  assert.equal(isNoisy(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })), true);
-  assert.equal(isNoisy(new Error('Connection not available')), true);
-  assert.equal(isNoisy(Object.assign(new Error('Socket timeout'), { code: 'ETIMEOUT' })), true);
-  assert.equal(isNoisy(new Error('relation "messages" does not exist')), false);
-  assert.equal(scrubEvent({ exception: { values: [{ type: 'Error', value: 'getaddrinfo EAI_AGAIN x' }] } }, { originalException: dns }), null);
+  const event = (value) => ({ exception: { values: [{ type: 'Error', value }] } });
+  const withCode = (message, code) => Object.assign(new Error(message), { code });
+  const dropped = [
+    [event('getaddrinfo ENOTFOUND imap.example.com'), withCode('getaddrinfo ENOTFOUND imap.example.com', 'ENOTFOUND')],
+    [event('x'), withCode('x', 'EAI_AGAIN')],
+    [event('write failed'), withCode('write failed', 'EPIPE')],
+    [event('Connection not available'), new Error('Connection not available')],
+    [event('read ECONNRESET'), undefined],
+    [event('write EPIPE'), undefined],
+  ];
+  for (const [ev, err] of dropped) {
+    assert.equal(scrubEvent(ev, { originalException: err }), null, ev.exception.values[0].value);
+  }
+  const real = new Error('relation "messages" does not exist');
+  assert.notEqual(scrubEvent(event(real.message), { originalException: real }), null);
 });
 
 test('redact : adresses, jetons, requetes', () => {
@@ -127,8 +133,10 @@ test('scrubEvent retire requete, breadcrumbs, extra, user, variables et contenu 
   assert.deepEqual(out.contexts, { runtime: { name: 'node', version: 'v22' } });
 });
 
-test('scrubEvent ne leve jamais', () => {
-  assert.equal(scrubEvent(null, {}), null);
+test('scrubEvent ne leve jamais : un objet qui leve fait abandonner l evenement', () => {
+  const throwing = { get code() { throw new Error('x'); } };
+  assert.equal(scrubEvent({ exception: { values: [] } }, { originalException: throwing }), null);
+  assert.equal(scrubEvent({ get exception() { throw new Error('x'); } }, {}), null);
 });
 
 test('bout en bout avec le vrai @sentry/node : l evenement envoye est nettoye', async () => {
@@ -141,11 +149,11 @@ test('bout en bout avec le vrai @sentry/node : l evenement envoye est nettoye', 
   const c = fakeConsole();
   const ok = await initRustrak({
     env: { RUSTRAK_DSN: 'http://k@127.0.0.1:9/13' },
-    load: async () => Sentry,
+    load: async () => ({ ...Sentry, init: (options) => Sentry.init({ ...options, transport }) }),
     consoleObj: c,
-    extraOptions: { transport },
   });
   assert.equal(ok, true);
+  c.error('Unhandled route error:', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }));
   c.error('Unhandled route error:', new Error('boom pour carol@ex.com'));
   await Sentry.flush(2000);
   assert.equal(sent.length, 1);

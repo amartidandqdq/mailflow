@@ -1,19 +1,12 @@
 #!/bin/sh
-# Daily pg_dump (format custom, -Fc) of the mailflow database.
-# - takes a lock (flock): a second concurrent run fails visibly;
-# - checks free disk space before dumping (based on the last dump size);
-# - caps every docker exec with a timeout;
-# - verifies the dump with `pg_restore --list` before keeping it;
-# - appends one timestamped OK/ECHEC line to backups/backup.log;
-# - exits non-zero on any failure (the cron mail / watchdog can see it);
-# - rotation: keeps the last 7 AUTOMATIC dumps only. Automatic dumps are
-#   mailflow-auto-*.dump, plus the legacy name mailflow-AAAAMMJJ-0330.dump
-#   written by the previous version of this script. Manual dumps (pre-update,
-#   failback, any other mailflow-*.dump) are never counted nor removed.
+# Nightly pg_dump (-Fc) of the mailflow database into backups/, verified before it is kept.
+# Exits non-zero on any failure (seen by cron-checkin and backup-watchdog).
+# Only mailflow-auto-*.dump are rotated here; manual dumps (pre-update, failback,
+# any other *.dump) are left to the mailflow-dumps-retention cron.
 set -eu
 umask 077  # dumps contain mail data: owner-only
 
-D="$HOME/mailflow/backups"
+D="$(dirname "$(readlink -f "$0")")/backups"
 LOG="$D/backup.log"
 CT=mailflow-postgres
 KEEP=7
@@ -24,7 +17,7 @@ TMP="$OUT.tmp"
 
 mkdir -p "$D"
 touch "$LOG"
-chmod 600 "$LOG"  # journal en 600, meme s'il existait deja avec d'autres droits
+chmod 600 "$LOG"
 
 # Writes to the log file only (cron also appends stdout/stderr to the same file).
 log() {
@@ -34,29 +27,29 @@ log() {
 
 fail() {
   log "ECHEC $*"
-  rm -f "$TMP"
   exit 1
+}
+
+automatic_dumps() {
+  ls -1t "$D"/mailflow-auto-*.dump 2>/dev/null
 }
 
 trap 'exit 1' HUP INT TERM
 
-# Verrou : une seule execution a la fois ; sinon echec visible.
 LOCK="$D/.backup.lock"
 touch "$LOCK" || fail "verrou inaccessible ($LOCK)"
 exec 9>"$LOCK"
 flock -n 9 || fail "sauvegarde deja en cours ($LOCK)"
 
-# Nettoie le .tmp meme sur interruption ; armé après le verrou pour ne jamais effacer le .tmp d'une autre exécution.
 trap 'rm -f "$TMP"' EXIT
 
-# Espace disque : au moins 2x la taille du dernier dump (plancher 100 Mo).
-LAST=$(ls -1t "$D"/mailflow-auto-*.dump "$D"/mailflow-????????-0330.dump 2>/dev/null | head -n 1)
+LAST=$(automatic_dumps | head -n 1)
 NEED=102400  # Ko
 if [ -n "$LAST" ]; then
   SZ=$(stat -c %s "$LAST" 2>/dev/null || echo 0)
-  if [ "$SZ" -gt $((NEED * 1024)) ]; then NEED=$((SZ / 512)); fi
+  if [ $((SZ * 2 / 1024)) -gt "$NEED" ]; then NEED=$((SZ * 2 / 1024)); fi
 fi
-FREE=$(df -Pk "$D" | awk 'NR==2 {print $4}') || FREE=0
+FREE=$(df -Pk "$D" | awk 'NR==2 {print $4}')
 FREE=${FREE:-0}
 [ "$FREE" -ge "$NEED" ] \
   || fail "espace disque insuffisant ($FREE Ko libres, $NEED Ko requis) ($OUT)"
@@ -77,9 +70,6 @@ TABLES=$(printf '%s\n' "$LIST" | grep -c 'TABLE DATA' || true)
 
 mv "$TMP" "$OUT" || fail "renommage impossible ($TMP)"
 
-# Rotation: automatic dumps only (newest first, drop everything past $KEEP).
-# The newest dump is always rank 1, so the last good dump is never removed.
-ls -1t "$D"/mailflow-auto-*.dump "$D"/mailflow-????????-0330.dump 2>/dev/null \
-  | tail -n +"$((KEEP + 1))" | xargs -r rm -f
+automatic_dumps | tail -n +"$((KEEP + 1))" | xargs -r rm -f
 
 log "OK $(basename "$OUT") ($SIZE octets, $TABLES tables, verifie par pg_restore --list)"

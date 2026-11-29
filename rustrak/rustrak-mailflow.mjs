@@ -1,12 +1,8 @@
 // Instrumentation Rustrak de mailflow-backend (code tiers, sans fork) : erreurs seulement.
 //
-// - Charge par NODE_OPTIONS=--import /opt/rustrak/instrument.mjs (dossier monte en lecture seule).
-// - No-op si RUSTRAK_DSN est vide ; ne leve jamais (fail-open), meme si @sentry/node est absent.
-// - Aucune integration par defaut (pas d'HTTP, pas d'OpenTelemetry, pas de breadcrumbs, pas de traces).
-// - Captures : exceptions non attrapees, et les deux console.error du backend qui signalent une erreur
-//   de route Express ("Unhandled route error:") ou un rejet non gere ("Unhandled promise rejection:").
-// - beforeSend : erreurs IMAP/DNS bruyantes ignorees ; requete, en-tetes, cookies, breadcrumbs, extra,
-//   user, variables et contexte source retires ; adresses mail et jetons masques dans les textes.
+// - Ne leve jamais (fail-open) : le backend doit demarrer meme sans DSN ni @sentry/node.
+// - MARKERS : les deux console.error du backend qui signalent une erreur de route Express
+//   et un rejet non gere ; le backend les journalise sans les relancer.
 
 const MARKERS = new Map([
   ['Unhandled route error:', 'route'],
@@ -23,7 +19,7 @@ const NOISY_RX = [
   /socket hang up/i,
   /Socket timeout/i,
   /Unexpected close/i,
-  /\bE(?:NOTFOUND|AI_AGAIN|CONNRESET|TIMEDOUT|CONNREFUSED|HOSTUNREACH|NETUNREACH)\b/,
+  new RegExp(`\\b(?:${[...NOISY_CODES].join('|')})\\b`),
 ];
 
 const ALLOWED_TAGS = new Set(['source']);
@@ -45,16 +41,12 @@ export function redact(value, max = 300) {
   return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
-export function isNoisy(err) {
-  try {
-    if (!err) return false;
-    const code = typeof err === 'object' ? err.code : undefined;
-    if (typeof code === 'string' && NOISY_CODES.has(code)) return true;
-    const text = typeof err === 'string' ? err : `${err.message ?? ''}`;
-    return NOISY_RX.some((rx) => rx.test(text));
-  } catch {
-    return false;
-  }
+function isNoisy(err) {
+  if (!err) return false;
+  const code = typeof err === 'object' ? err.code : undefined;
+  if (typeof code === 'string' && NOISY_CODES.has(code)) return true;
+  const text = typeof err === 'string' ? err : `${err.message ?? ''}`;
+  return NOISY_RX.some((rx) => rx.test(text));
 }
 
 function scrubFrame(frame) {
@@ -103,27 +95,23 @@ export function scrubEvent(event, hint) {
 }
 
 export function hookConsoleError(consoleObj, capture) {
-  if (!consoleObj || consoleObj[HOOKED]) return false;
+  if (consoleObj[HOOKED]) return;
   const original = consoleObj.error;
   consoleObj.error = function rustrakConsoleError(...args) {
     const result = original.apply(this, args);
     try {
       const source = typeof args[0] === 'string' ? MARKERS.get(args[0]) : undefined;
       if (source) capture(args[1], source);
-    } catch {
-      // fail-open : jamais d'erreur vers l'application
-    }
+    } catch {}
     return result;
   };
   consoleObj[HOOKED] = true;
-  return true;
 }
 
 export async function initRustrak({
   env = process.env,
   load = () => import('@sentry/node'),
   consoleObj = console,
-  extraOptions = {},
 } = {}) {
   try {
     const dsn = `${env.RUSTRAK_DSN ?? ''}`.trim();
@@ -147,10 +135,8 @@ export async function initRustrak({
       ],
       beforeSend: scrubEvent,
       beforeSendTransaction: () => null,
-      ...extraOptions,
     });
     hookConsoleError(consoleObj, (err, source) => {
-      if (isNoisy(err)) return;
       Sentry.withScope((scope) => {
         scope.setTag('source', source);
         Sentry.captureException(err);

@@ -14,7 +14,7 @@ Dépôt de configuration de la stack MailFlow. Il ne contient que la configurati
 ## Fichiers suivis par git
 
 - `compose.yaml` : définition des services, valeurs par défaut des variables, profil `https`.
-- `compose.override.yaml` : surcharge fusionnée automatiquement par `docker compose`. Fixe les images par digest, `NGINX_TLS=off`, les limites mémoire, la rotation des journaux et l'URL tailnet. En YAML lisible, avec commentaires.
+- `compose.override.yaml` : surcharge fusionnée automatiquement par `docker compose`. Fixe les images par digest, `NGINX_TLS=off`, les limites mémoire et l'URL tailnet ; la rotation des journaux et `no-new-privileges`, communs aux quatre services, sont écrits une seule fois (`x-durcissement`). En YAML lisible, avec commentaires.
 - `compose.rustrak.yaml` et `rustrak/` : surcouche Rustrak (erreurs du backend), m720q seulement (voir « Rustrak »).
 - `backup.sh` : sauvegarde de la base (voir « Sauvegardes »).
 - `surveiller-reception.sh` : détecte les boîtes qui ne reçoivent plus et alerte (voir « Une boîte ne reçoit plus »).
@@ -26,11 +26,11 @@ Ignorés (présents localement) : `.env`, `backups/`, `compose.gsd-005.candidate
 
 | Service | Conteneur | Image | Ports publiés | Volume | Remarques |
 |---|---|---|---|---|---|
-| frontend | `mailflow-frontend` | `ghcr.io/maathimself/mailflow-frontend` (digest) | `127.0.0.1:${APP_PORT:-18443}` → 443 ; `127.0.0.1:${APP_HTTP_PORT:-18081}` → 80 | `./certs` → `/etc/nginx/ssl` | D'après le commentaire de `compose.yaml` (l. 24-25), avec `NGINX_TLS=off` seul le port 80 sert HTTP. Healthcheck sur `http://127.0.0.1:80/`. |
+| frontend | `mailflow-frontend` | `ghcr.io/maathimself/mailflow-frontend` (digest) | `127.0.0.1:${APP_PORT:-18443}` → 443 ; `127.0.0.1:${APP_HTTP_PORT:-18081}` → 80 | `./certs` → `/etc/nginx/ssl` | D'après le commentaire de `NGINX_TLS` dans `compose.yaml`, avec `NGINX_TLS=off` seul le port 80 sert HTTP. Healthcheck sur `http://127.0.0.1:80/`. |
 | backend | `mailflow-backend` | `ghcr.io/maathimself/mailflow-backend` (digest) | aucun | aucun | Port interne 3000. Healthcheck `/api/health`. Démarre après postgres et redis (healthy). `stop_grace_period` 30 s. |
 | postgres | `mailflow-postgres` | `postgres` (digest) | aucun | `postgres_data` → `/var/lib/postgresql/data` | Le tag d'origine `postgres:16-alpine` est remplacé par le digest dans l'override. Version exacte : Postgres 16.15 (contrôlé le 2026-11-20). |
 | redis | `mailflow-redis` | `redis` (digest) | aucun | `redis_data` → `/data` | Le backend ne l'utilise plus depuis la 4.4 ; le conteneur reste lancé (compose.yaml amont), sans effet connu. Mot de passe lu depuis `REDIS_PASSWORD` (`--requirepass`). |
-| caddy | `mailflow-caddy` | `caddy:2-alpine` | `80`, `443/tcp`, `443/udp` sans adresse de liaison dans `compose.yaml` (l. 141-144), donc sur toutes les interfaces par défaut de Docker | `caddy_data`, `caddy_config` | Profil `https` uniquement : non démarré par défaut. Voir « Accès et réseau ». |
+| caddy | `mailflow-caddy` | `caddy:2-alpine` | `80`, `443/tcp`, `443/udp` sans adresse de liaison dans `compose.yaml`, donc sur toutes les interfaces par défaut de Docker | `caddy_data`, `caddy_config` | Profil `https` uniquement : non démarré par défaut. Voir « Accès et réseau ». |
 
 Réseau : bridge `mailflow_mailflow` (préfixé par le nom du projet). Volumes réels : `mailflow_postgres_data`, `mailflow_redis_data`, `mailflow_caddy_data`, `mailflow_caddy_config`.
 
@@ -42,9 +42,9 @@ Depuis le dossier du projet :
 
 `compose.override.yaml` est lu automatiquement. Sans ce fichier, les images reviennent à `${MAILFLOW_VERSION:-latest}` et `NGINX_TLS` vaut sa valeur vide par défaut. Le comportement dans ce cas : non vérifié.
 
-L'en-tête de `compose.yaml` (l. 1-10) décrit une installation amont (`docker-compose.ghcr.yml`, `.env.example`, `curl`) qui n'existe pas dans ce dépôt. Ne pas suivre cette procédure.
+`compose.yaml` vient du fichier amont `docker-compose.ghcr.yml`, adapté ; son en-tête renvoie à ce README (l'ancienne procédure d'installation amont par `curl` a été retirée le 2026-11-29).
 
-Chemin : `/home/m720q/mailflow` est un lien symbolique vers `/home/m720q/projects/mailflow`. Le cron et `backup.sh` utilisent le premier chemin.
+Chemin : `/home/m720q/mailflow` est un lien symbolique vers `/home/m720q/projects/mailflow`. Le cron appelle les scripts par le premier chemin ; `backup.sh` et `surveiller-reception.sh` trouvent leurs fichiers à côté d'eux-mêmes (lien résolu), sans dépendre de ce raccourci.
 
 ## Accès et réseau
 
@@ -54,7 +54,7 @@ Chemin : `/home/m720q/mailflow` est un lien symbolique vers `/home/m720q/project
 - `NGINX_TLS=off` : d'après le commentaire de `compose.yaml`, le HTTP ne sert que le port 80, derrière un proxy qui termine le TLS. Comportement réel du cookie de session : non vérifié (code du backend absent du dépôt).
 - `TRUST_PROXY_HOPS` : vide par défaut dans `compose.yaml`. Nombre de sauts requis : non vérifié.
 - `MS_REDIRECT_URI` et `GOOGLE_REDIRECT_URI` : valeurs non documentées ici. Valeurs effectives et origine (`.env`) : non vérifié, `.env` n'a pas été lu.
-- Profil `https` (Caddy) : d'après le commentaire de `compose.yaml` (l. 175-177), `NGINX_TLS=off` ne sert que le port 80, alors que Caddy relaie vers `frontend:443` avec `tls_insecure_skip_verify`. Le profil ne fonctionnerait pas en l'état : non vérifié, non testé. Le commentaire du service `caddy` (l. 133-134, et non l'en-tête l. 1-10) cite `docker-compose.https.yml`, absent du dépôt.
+- Profil `https` (Caddy) : d'après le commentaire de `NGINX_TLS` dans `compose.yaml`, `NGINX_TLS=off` ne sert que le port 80, alors que Caddy relaie vers `frontend:443` avec `tls_insecure_skip_verify`. Le profil ne fonctionnerait pas en l'état : non vérifié, non testé.
 
 ## Variables d'environnement (noms uniquement)
 
@@ -67,7 +67,7 @@ Le fichier `.env` est à la racine, ignoré par git. Son contenu n'est pas docum
 
 ## Images et versions
 
-- Les images backend, frontend, postgres et redis sont figées par digest dans `compose.override.yaml`. La clé `image` de l'override remplace celle de `compose.yaml` (l. 18 et 43). `MAILFLOW_VERSION` n'a donc aucun effet sur backend et frontend.
+- Les images backend, frontend, postgres et redis sont figées par digest dans `compose.override.yaml`. La clé `image` de l'override remplace celle de `compose.yaml`. `MAILFLOW_VERSION` n'a donc aucun effet sur backend et frontend.
 - Depuis le 2026-11-20, backend et frontend sont en v4.5.1 (digests dans `compose.override.yaml`). Sauvegarde avant mise à jour : `backups/mailflow-auto-20261120-2040.dump` ; retour arrière : `git revert` du commit de mise à jour. Contrôlé : label d'image 4.5.1, conteneurs healthy, HTTP 200 en local et sur l'adresse tailnet. Postgres et Redis ont été recréés sur les digests de l'override (Postgres 16.15, Redis 7.4.11).
 - Pile de secours pi5max : backend et frontend passés en 4.5.1 le 2026-11-28 (mêmes digests que m720q), **sans essai de démarrage depuis la mise à jour**.
 - Historique : v4.1.2 depuis le 2026-11-02 (v4.1.1 avant), migration de base au démarrage (notes de version amont).
@@ -76,9 +76,9 @@ Le fichier `.env` est à la racine, ignoré par git. Son contenu n'est pas docum
 ## Sauvegardes
 
 - Script : `backup.sh`. Lancé chaque jour à 03:30 par la crontab de l'utilisateur m720q (via `cron-wrap` et le contrôle Rustrak `mailflow-backup`). Journal : `backups/backup.log`, qui reçoit la sortie standard et d'erreur de la ligne de crontab (`2>&1`) et une ligne horodatée `OK …` ou `ECHEC …` par exécution. Dernière écriture : 2026-11-28 03:30 (date du fichier ; contenu non lu) : le passage réel tourne.
-- Destination : `$HOME/mailflow/backups`, soit `backups/` dans ce dossier.
+- Destination : `backups/` à côté du script, soit ce dossier (`$HOME/mailflow/backups` par le raccourci).
 - Méthode : `docker exec mailflow-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'` (format custom), chaque `docker exec` sous `timeout` (900 s par défaut). Le fichier est écrit en `.dump.tmp`, vérifié, puis renommé en `mailflow-auto-AAAAMMJJ-HHMM.dump`. `umask 077` : fichiers en 600. Verrou `flock` : une seconde exécution simultanée échoue visiblement. Espace disque vérifié avant le dump : au moins deux fois la taille du dernier dump (plancher 100 Mo).
-- Rétention : les 7 plus récents dumps **automatiques** au premier niveau de `backups/` : `mailflow-auto-*.dump` et, pendant la transition, l'ancien format `mailflow-AAAAMMJJ-0330.dump`. Les dumps manuels (`mailflow-AAAAMMJJ-HHMM.dump` hors 03:30, `failback-*`, `pre-failback-*`) ne sont ni comptés ni supprimés par `backup.sh` ; un cron séparé (`mailflow-dumps-retention`, 04:15) supprime les dumps non automatiques de plus de 30 jours. Les sous-dossiers, comme `pre-4.0.5-20261025-211311/`, ne sont pas concernés.
+- Rétention : les 7 plus récents dumps **automatiques** au premier niveau de `backups/` : `mailflow-auto-*.dump` (plus aucun dump à l'ancien nom `mailflow-AAAAMMJJ-0330.dump` depuis fin novembre 2026). Les dumps manuels (`mailflow-AAAAMMJJ-HHMM.dump`, `failback-*`, `pre-failback-*`) ne sont ni comptés ni supprimés par `backup.sh` ; un cron séparé (`mailflow-dumps-retention`, 04:15) supprime les dumps non automatiques de plus de 30 jours. Les sous-dossiers, comme `pre-4.0.5-20261025-211311/`, ne sont pas concernés.
 - Vérification du dump : taille non nulle, puis `docker exec -i mailflow-postgres pg_restore --list < "$TMP"` avec au moins une entrée `TABLE DATA`. Un seul chemin utilise les outils du conteneur : aucune dépendance Postgres sur l'hôte, aucune copie ni fichier temporaire dans le conteneur. En cas d'échec : dump `.tmp` retiré, ligne `ECHEC`, code de sortie 1, pas de rotation.
 - Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`. Faux Docker, HOME temporaire ; succès, permissions 600, rétention de sept dumps automatiques, conservation des manuels et quatre échecs simulés validés. Syntaxe `sh -n` valide.
 - Vérification réelle en lecture seule : le dump existant `mailflow-20261102-1159.dump` est accepté par `pg_restore --list` via stdin dans le conteneur (34 entrées `TABLE DATA`). Cela ne prouve pas une restauration.
@@ -109,7 +109,7 @@ Action : `docker restart mailflow-backend` (quelques secondes de coupure, pas de
 
 Vérification : les nouveaux messages arrivent dans la boîte ; plus d'erreur « Reconcile: could not open » dans `docker logs --since 2h mailflow-backend` ; le message « retour à la normale » arrive dans les 2 h.
 
-Détection automatique : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, slug Rustrak `mailflow-reception`, journal `~/surveiller-reception.log`) compte ces erreurs par domaine et alerte via `telegram-alert.sh` : 10 erreurs sur 2 h, étalées sur au moins 45 min = échec persistant ; au plus une alerte par compte toutes les 6 h ; retour à la normale annoncé après une fenêtre entière sans erreur. Se coupe tout seul pendant une bascule (marqueur `.standby-active`). Pas de redémarrage automatique : le message dit quoi faire.
+Détection automatique : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, slug Rustrak `mailflow-reception`, journal `~/surveiller-reception.log`) compte ces erreurs par domaine et alerte via `telegram-alert.sh` : 10 erreurs sur 2 h, étalées sur au moins 45 min = échec persistant ; au plus une alerte par compte toutes les 6 h ; retour à la normale annoncé après une fenêtre entière sans erreur. Se coupe tout seul pendant une bascule (marqueur `.standby-active`). Pas de redémarrage automatique : le message dit quoi faire. Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` (faux Docker, même suite que la sauvegarde).
 
 ## Points connus (état au 2026-10-30, mis à jour le 2026-11-28 là où indiqué)
 
@@ -123,7 +123,6 @@ Détection automatique : `surveiller-reception.sh` (dans le dépôt, cron toutes
 
 - Profil `https` : incompatibilité avec `NGINX_TLS=off` (voir « Accès et réseau ») non vérifiée par un test.
 - Fichiers à trier : plus aucun `.bak-*` sur m720q (supprimés) ; restent `compose.gsd-005.candidate.yaml` ici et les `.bak-*` du secours.
-- En-tête de `compose.yaml` à corriger.
 - Pas de `.env.example`.
 - Valeur de `TRUST_PROXY_HOPS` à confirmer.
 - Échec de `ENCRYPTION_KEY` vide : à décider (échec immédiat ou comportement actuel).
