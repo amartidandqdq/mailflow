@@ -1,12 +1,9 @@
 // Instrumentation Rustrak de mailflow-backend (code tiers, sans fork) : erreurs seulement.
 //
 // - Charge par NODE_OPTIONS=--import /opt/rustrak/instrument.mjs (dossier monte en lecture seule).
-// - No-op si RUSTRAK_DSN est vide ; ne leve jamais (fail-open), meme si @sentry/node est absent.
-// - Aucune integration par defaut (pas d'HTTP, pas d'OpenTelemetry, pas de breadcrumbs, pas de traces).
-// - Captures : exceptions non attrapees, et les deux console.error du backend qui signalent une erreur
-//   de route Express ("Unhandled route error:") ou un rejet non gere ("Unhandled promise rejection:").
-// - beforeSend : erreurs IMAP/DNS bruyantes ignorees ; requete, en-tetes, cookies, breadcrumbs, extra,
-//   user, variables et contexte source retires ; adresses mail et jetons masques dans les textes.
+// - Ne leve jamais (fail-open) : le backend doit demarrer meme sans DSN ni @sentry/node.
+// - MARKERS : les deux console.error du backend qui signalent une erreur de route Express
+//   et un rejet non gere ; le backend les journalise sans les relancer.
 
 const MARKERS = new Map([
   ['Unhandled route error:', 'route'],
@@ -110,9 +107,7 @@ export function hookConsoleError(consoleObj, capture) {
     try {
       const source = typeof args[0] === 'string' ? MARKERS.get(args[0]) : undefined;
       if (source) capture(args[1], source);
-    } catch {
-      // fail-open : jamais d'erreur vers l'application
-    }
+    } catch {}
     return result;
   };
   consoleObj[HOOKED] = true;

@@ -15,21 +15,13 @@
 # que le domaine du compte (l'application masque déjà le début des adresses dans ses
 # journaux). Pas de redémarrage automatique : le message dit quoi faire.
 #
-# Déduplication : au plus une alerte par compte toutes les 6 h. L'état (horodatage de la
-# dernière alerte, hors dépôt) n'est écrit qu'après un envoi réussi. Quand un compte
-# alerté redevient sans erreur sur toute la fenêtre, un message de retour à la normale
-# est envoyé et l'état est effacé.
-#
-# Codes retour :
-#   0  rien à signaler (ou bascule en cours, ou alerte déjà envoyée il y a moins de 6 h)
+# Codes retour (cron-checkin --ok-codes 0,1) :
+#   0  rien à signaler (ou bascule en cours, ou alerte déjà envoyée récemment)
 #   1  alerte émise (envoi réussi ou en échec ; un échec d'envoi est journalisé)
 #   2  contrôle impossible (docker indisponible, conteneur absent hors bascule)
 #
-# Seules les erreurs postérieures au dernier démarrage du conteneur comptent. Le retour à
-# la normale n'est annoncé qu'après une fenêtre entière de fonctionnement sans erreur.
-#
-# Réglages par variables d'environnement : FENETRE_SECONDES (défaut 7200), SEUIL (défaut 10),
-# ECART_SECONDES (défaut 2700 = 45 min), DEDUP_SECONDES (défaut 21600 = 6 h).
+# Réglages par variables d'environnement (défauts ci-dessous) : FENETRE_SECONDES, SEUIL,
+# ECART_SECONDES, DEDUP_SECONDES (au plus une alerte par compte pendant ce délai).
 set -u
 
 SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
@@ -55,7 +47,7 @@ impossible() {
   exit 2
 }
 
-# Envoie le message lu sur l'entrée standard ; un échec d'envoi est journalisé.
+# Message sur l'entrée standard.
 envoyer() {
   local sujet=$1 domaine=$2
   "$HOME/telegram-alert.sh" -s "$sujet" && return 0
@@ -86,10 +78,9 @@ logs=$(docker logs -t --since "$depuis" "$CONTENEUR" 2>&1) \
 
 alerte_emise=0
 
-# Comptage des erreurs par domaine (le compte est déjà masqué par l'application).
+# Le début de l'adresse du compte est déjà masqué par l'application.
 lignes_erreur=$(printf '%s\n' "$logs" | grep "Reconcile: could not open .*Connection not available" || true)
 
-# Retour à la normale : compte alerté précédemment, plus aucune erreur sur la fenêtre.
 if [ "$fenetre_complete" -eq 1 ] && [ -d "$STATE_DIR" ]; then
   for state_file in "$STATE_DIR"/*.ts; do
     [ -f "$state_file" ] || continue
