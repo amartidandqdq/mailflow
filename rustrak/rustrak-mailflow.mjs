@@ -43,15 +43,11 @@ export function redact(value, max = 300) {
 }
 
 export function isNoisy(err) {
-  try {
-    if (!err) return false;
-    const code = typeof err === 'object' ? err.code : undefined;
-    if (typeof code === 'string' && NOISY_CODES.has(code)) return true;
-    const text = typeof err === 'string' ? err : `${err.message ?? ''}`;
-    return NOISY_RX.some((rx) => rx.test(text));
-  } catch {
-    return false;
-  }
+  if (!err) return false;
+  const code = typeof err === 'object' ? err.code : undefined;
+  if (typeof code === 'string' && NOISY_CODES.has(code)) return true;
+  const text = typeof err === 'string' ? err : `${err.message ?? ''}`;
+  return NOISY_RX.some((rx) => rx.test(text));
 }
 
 function scrubFrame(frame) {
