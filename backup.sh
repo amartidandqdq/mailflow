@@ -49,7 +49,7 @@ if [ -n "$LAST" ]; then
   SZ=$(stat -c %s "$LAST" 2>/dev/null || echo 0)
   if [ $((SZ * 2 / 1024)) -gt "$NEED" ]; then NEED=$((SZ * 2 / 1024)); fi
 fi
-FREE=$(df -Pk "$D" | awk 'NR==2 {print $4}') || FREE=0
+FREE=$(df -Pk "$D" | awk 'NR==2 {print $4}')
 FREE=${FREE:-0}
 [ "$FREE" -ge "$NEED" ] \
   || fail "espace disque insuffisant ($FREE Ko libres, $NEED Ko requis) ($OUT)"
