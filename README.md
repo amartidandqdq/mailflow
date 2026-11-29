@@ -109,7 +109,7 @@ Action : `docker restart mailflow-backend` (quelques secondes de coupure, pas de
 
 Vérification : les nouveaux messages arrivent dans la boîte ; plus d'erreur « Reconcile: could not open » dans `docker logs --since 2h mailflow-backend` ; le message « retour à la normale » arrive dans les 2 h.
 
-Détection automatique : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, slug Rustrak `mailflow-reception`, journal `~/surveiller-reception.log`) compte ces erreurs par domaine et alerte via `telegram-alert.sh` : 10 erreurs sur 2 h, étalées sur au moins 45 min = échec persistant ; au plus une alerte par compte toutes les 6 h ; retour à la normale annoncé après une fenêtre entière sans erreur. Se coupe tout seul pendant une bascule (marqueur `.standby-active`). Pas de redémarrage automatique : le message dit quoi faire.
+Détection automatique : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, slug Rustrak `mailflow-reception`, journal `~/surveiller-reception.log`) compte ces erreurs par domaine et alerte via `telegram-alert.sh` : 10 erreurs sur 2 h, étalées sur au moins 45 min = échec persistant ; au plus une alerte par compte toutes les 6 h ; retour à la normale annoncé après une fenêtre entière sans erreur. Se coupe tout seul pendant une bascule (marqueur `.standby-active`). Pas de redémarrage automatique : le message dit quoi faire. Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` (faux Docker, même suite que la sauvegarde).
 
 ## Points connus (état au 2026-10-30, mis à jour le 2026-11-28 là où indiqué)
 
