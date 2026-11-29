@@ -49,27 +49,40 @@ if [ -e "$MARKER" ]; then
   exit 0
 fi
 
+impossible() {
+  echo "$(date -Is) FAIL: $1" >&2
+  logger -t surveiller-reception -p user.err "contrôle impossible: $1"
+  exit 2
+}
+
+# Envoie le message lu sur l'entrée standard ; un échec d'envoi est journalisé.
+envoyer() {
+  local sujet=$1 domaine=$2
+  "$HOME/telegram-alert.sh" -s "$sujet" && return 0
+  logger -t surveiller-reception -p user.crit "envoi Telegram impossible ($sujet, $domaine)"
+  return 1
+}
+
+if [ $(( DEDUP_SECONDES % 3600 )) -eq 0 ]; then
+  delai_dedup="$(( DEDUP_SECONDES / 3600 )) h"
+else
+  delai_dedup="$(( DEDUP_SECONDES / 60 )) min"
+fi
+
 # Un conteneur arrêté n'écrit plus d'erreurs : ce n'est pas un retour à la normale.
 if [ "$(docker inspect -f '{{.State.Running}}' "$CONTENEUR" 2>/dev/null)" != "true" ]; then
-  echo "$(date -Is) FAIL: $CONTENEUR absent ou arrêté" >&2
-  logger -t surveiller-reception -p user.err "contrôle impossible: $CONTENEUR absent ou arrêté"
-  exit 2
+  impossible "$CONTENEUR absent ou arrêté"
 fi
 
 now=$(date +%s)
-demarrage=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$CONTENEUR" 2>/dev/null)" +%s) || {
-  echo "$(date -Is) FAIL: date de démarrage de $CONTENEUR illisible" >&2
-  exit 2
-}
+demarrage=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$CONTENEUR" 2>/dev/null)" +%s) \
+  || impossible "date de démarrage de $CONTENEUR illisible"
 depuis=$(( now - FENETRE_SECONDES ))
 fenetre_complete=1
 if [ "$demarrage" -gt "$depuis" ]; then depuis=$demarrage; fenetre_complete=0; fi
 
-logs=$(docker logs -t --since "$depuis" "$CONTENEUR" 2>&1) || {
-  echo "$(date -Is) FAIL: docker logs indisponible pour $CONTENEUR" >&2
-  logger -t surveiller-reception -p user.err "contrôle impossible: docker logs $CONTENEUR en échec"
-  exit 2
-}
+logs=$(docker logs -t --since "$depuis" "$CONTENEUR" 2>&1) \
+  || impossible "docker logs $CONTENEUR en échec"
 
 alerte_emise=0
 
@@ -84,10 +97,8 @@ if [ "$fenetre_complete" -eq 1 ] && [ -d "$STATE_DIR" ]; then
     if ! printf '%s\n' "$lignes_erreur" | grep -qF "@$domaine/"; then
       msg="Réception MailFlow revenue à la normale pour le compte $domaine (plus d'erreur d'ouverture de dossiers sur la période observée)."
       echo "$(date -Is) OK: $msg"
-      if printf '%s\n' "$msg" | "$HOME/telegram-alert.sh" -s "Réception MailFlow : retour à la normale"; then
+      if printf '%s\n' "$msg" | envoyer "Réception MailFlow : retour à la normale" "$domaine"; then
         rm -f "$state_file"
-      else
-        logger -t surveiller-reception -p user.crit "envoi Telegram impossible (retour à la normale $domaine)"
       fi
     fi
   done
@@ -106,7 +117,7 @@ for domaine in $(printf '%s\n' "$lignes_erreur" | grep -oE '@[A-Za-z0-9.-]+/' | 
   if [ -f "$state_file" ]; then
     dernier=$(cat "$state_file" 2>/dev/null || echo 0)
     if [ "$now" -lt $(( dernier + DEDUP_SECONDES )) ]; then
-      echo "$(date -Is) SKIP: $domaine déjà alerté il y a moins de 6 h ($nb erreurs récentes)"
+      echo "$(date -Is) SKIP: $domaine déjà alerté il y a moins de $delai_dedup ($nb erreurs récentes)"
       continue
     fi
   fi
@@ -115,11 +126,9 @@ for domaine in $(printf '%s\n' "$lignes_erreur" | grep -oE '@[A-Za-z0-9.-]+/' | 
   echo "$(date -Is) ALERTE: $msg"
   logger -t surveiller-reception -p user.err "ALERTE: $msg"
   alerte_emise=1
-  if printf '%s\n' "$msg" | "$HOME/telegram-alert.sh" -s "ALERTE réception MailFlow"; then
+  if printf '%s\n' "$msg" | envoyer "ALERTE réception MailFlow" "$domaine"; then
     mkdir -p "$STATE_DIR"
     printf '%s\n' "$now" > "$state_file"
-  else
-    logger -t surveiller-reception -p user.crit "envoi Telegram impossible pour $domaine"
   fi
 done
 

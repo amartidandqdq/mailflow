@@ -66,7 +66,9 @@ done
 exit 0
 """
 
-FAKE_LOGGER = "#!/bin/sh\nexit 0\n"
+FAKE_LOGGER = """#!/bin/sh
+printf '%s\\n' "$*" >> "$LOGGER_LOG"
+"""
 
 UTILITIES = ("bash", "basename", "cat", "date", "dirname", "grep", "mkdir",
              "readlink", "rm", "sort", "tr", "cut", "head", "tail")
@@ -103,6 +105,7 @@ class SurveillerReceptionTests(unittest.TestCase):
             (util_dir / name).symlink_to(found)
 
         self.telegram_log = self.root / "telegram.log"
+        self.logger_log = self.root / "logger.log"
         self.state_dir = self.root / ".local" / "state" / "surveiller-reception"
         self.env = {
             "HOME": str(self.root),
@@ -113,13 +116,14 @@ class SurveillerReceptionTests(unittest.TestCase):
             "DEAD_LOG": dead_cycle("10:00:00"),
             "DEAD_LATER": dead_cycle("11:00:00"),
             "TELEGRAM_LOG": str(self.telegram_log),
+            "LOGGER_LOG": str(self.logger_log),
             "STARTED_AT": "2000-01-01T00:00:00Z",
         }
 
-    def run_script(self, docker="healthy", send="ok"):
+    def run_script(self, docker="healthy", send="ok", **extra_env):
         return subprocess.run(
             ["bash", str(self.script)],
-            env={**self.env, "DOCKER_MODE": docker, "SEND_MODE": send},
+            env={**self.env, "DOCKER_MODE": docker, "SEND_MODE": send, **extra_env},
             capture_output=True, text=True, timeout=10)
 
     def telegram_calls(self):
@@ -183,6 +187,8 @@ class SurveillerReceptionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(len(self.telegram_calls()), 1)
         self.assertFalse(self.state_dir.exists())
+        self.assertIn("envoi Telegram impossible", self.logger_log.read_text())
+
     def test_standby_marker_skips_the_check(self):
         (self.root / ".standby-active").write_text("")
         result = self.run_script(docker="no-container")
@@ -193,6 +199,21 @@ class SurveillerReceptionTests(unittest.TestCase):
         result = self.run_script(docker="no-container")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(self.telegram_calls(), [])
+
+    def test_every_impossible_check_reaches_syslog(self):
+        cases = (("no-container", {}), ("healthy", {"STARTED_AT": "pas une date"}))
+        for docker, extra in cases:
+            with self.subTest(docker=docker, **extra):
+                self.logger_log.unlink(missing_ok=True)
+                result = self.run_script(docker=docker, **extra)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("contrôle impossible", self.logger_log.read_text())
+
+    def test_dedup_message_follows_the_configured_delay(self):
+        self.assertEqual(self.run_script(docker="dead", DEDUP_SECONDES="3600").returncode, 1)
+        result = self.run_script(docker="dead", DEDUP_SECONDES="3600")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("moins de 1 h", result.stdout)
 
     def test_recovery_message_clears_state(self):
         self.assertEqual(self.run_script(docker="dead").returncode, 1)
