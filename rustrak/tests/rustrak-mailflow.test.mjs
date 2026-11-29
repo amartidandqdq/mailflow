@@ -18,7 +18,7 @@ function fakeSentry() {
     onUncaughtExceptionIntegration: integration('OnUncaughtException'),
     linkedErrorsIntegration: integration('LinkedErrors'),
     dedupeIntegration: integration('Dedupe'),
-    withScope: (fn) => fn({ setTag: () => {}, setFingerprint: () => {} }),
+    withScope: (fn) => fn({ setTag: () => {} }),
     captureException: (err) => calls.captured.push(err),
   };
 }
