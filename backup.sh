@@ -34,7 +34,6 @@ log() {
 
 fail() {
   log "ECHEC $*"
-  rm -f "$TMP"
   exit 1
 }
 

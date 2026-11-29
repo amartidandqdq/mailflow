@@ -140,6 +140,25 @@ class BackupTests(unittest.TestCase):
         self.assertIn("deja en cours", self.log())
         self.assertEqual(before, self.snapshot())
 
+    def test_concurrent_run_keeps_the_running_dump(self):
+        self.seed()
+        lock = self.dumps / ".backup.lock"
+        lock.write_text("")
+        handle = os.open(lock, os.O_RDWR)
+        self.addCleanup(os.close, handle)
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        # The run holding the lock writes mailflow-auto-<minute>.dump.tmp;
+        # a run started in the same minute computes the same name.
+        now = time.time()
+        running = [self.dumps / f"mailflow-auto-{time.strftime('%Y%m%d-%H%M', time.localtime(t))}.dump.tmp"
+                   for t in (now, now + 60)]
+        for path in running:
+            path.write_text("dump in progress")
+        result = self.run_backup()
+        self.assertNotEqual(result.returncode, 0)
+        for path in running:
+            self.assertTrue(path.exists(), path.name)
+
     def test_docker_exec_has_a_timeout(self):
         self.seed()
         result = self.run_backup("dump-hang", {"TMO": "1"})
