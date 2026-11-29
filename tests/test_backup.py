@@ -38,7 +38,7 @@ printf '/dev/fake 1000000 500000 %s 50%% /\\n' "${FAKE_FREE_KB:-999999999}"
 """
 # Harmless host utilities the script may call; nothing else is on its PATH.
 UTILS = ("sh bash date mkdir touch chmod rm mv ls head tail cat grep awk "
-         "wc stat flock timeout xargs sleep printf basename")
+         "wc stat flock timeout xargs sleep printf basename dirname readlink")
 
 
 class BackupTests(unittest.TestCase):
@@ -46,8 +46,13 @@ class BackupTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="mailflow-backup-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        # The script keeps its dumps next to itself, whatever HOME is.
+        self.script = self.root / "mailflow" / "backup.sh"
+        self.script.parent.mkdir()
+        shutil.copyfile(SCRIPT, self.script)
         self.dumps = self.root / "mailflow" / "backups"
-        self.dumps.mkdir(parents=True)
+        self.dumps.mkdir()
+        (self.root / "home").mkdir()
         bin_dir = self.root / "bin"
         utils = self.root / "utils"
         bin_dir.mkdir()
@@ -64,16 +69,12 @@ class BackupTests(unittest.TestCase):
             (utils / name).symlink_to(target)
         # Fresh environment (no leak from the real session), temp HOME,
         # PATH limited to the fake commands and the harmless utilities.
-        self.env = {"HOME": str(self.root), "PATH": f"{bin_dir}:{utils}",
+        self.env = {"HOME": str(self.root / "home"), "PATH": f"{bin_dir}:{utils}",
                     "FAKE_MODE": "success"}
 
     def seed(self):
-        # Nine automatic dumps, one in the legacy cron naming scheme.
         for i in range(9):
-            name = f"mailflow-auto-2026010{i + 1}-0330.dump"
-            if i == 0:
-                name = "mailflow-20260101-0330.dump"
-            path = self.dumps / name
+            path = self.dumps / f"mailflow-auto-2026010{i + 1}-0330.dump"
             path.write_text("old dump")
             os.utime(path, (100 + i, 100 + i))
         for name in ("pre-failback.dump", "mailflow-20260101-1200.dump"):
@@ -83,7 +84,7 @@ class BackupTests(unittest.TestCase):
         env = {**self.env, "FAKE_MODE": mode}
         if extra_env:
             env.update(extra_env)
-        return subprocess.run(["sh", str(SCRIPT)], env=env,
+        return subprocess.run(["sh", str(self.script)], env=env,
                               capture_output=True, text=True, timeout=10)
 
     def log(self):
@@ -99,7 +100,7 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         automatic = list(self.dumps.glob("mailflow-auto-*.dump"))
         self.assertEqual(len(automatic), 7)
-        self.assertFalse((self.dumps / "mailflow-20260101-0330.dump").exists())
+        self.assertFalse((self.dumps / "mailflow-auto-20260101-0330.dump").exists())
         self.assertEqual((self.dumps / "pre-failback.dump").read_text(), "manual dump")
         self.assertEqual((self.dumps / "mailflow-20260101-1200.dump").read_text(), "manual dump")
         output = next(p for p in automatic if p.read_text() == "fake-dump")
@@ -169,7 +170,7 @@ class BackupTests(unittest.TestCase):
     def test_tmp_removed_on_interruption(self):
         self.seed()
         before = self.snapshot()
-        proc = subprocess.Popen(["sh", str(SCRIPT)],
+        proc = subprocess.Popen(["sh", str(self.script)],
                                 env={**self.env, "FAKE_MODE": "dump-slow"},
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.5)
@@ -192,6 +193,16 @@ class BackupTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("espace disque insuffisant", self.log())
         self.assertEqual(before, self.snapshot())
+
+    def test_free_space_must_hold_twice_the_last_dump(self):
+        last = self.dumps / "mailflow-auto-20260101-0330.dump"
+        with open(last, "wb") as f:
+            f.truncate(60 * 1024 * 1024)
+        result = self.run_backup("success", {"FAKE_FREE_KB": str(110 * 1024)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("espace disque insuffisant", self.log())
+        result = self.run_backup("success", {"FAKE_FREE_KB": str(130 * 1024)})
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_rotation_never_removes_newest_previous_dump(self):
         self.seed()

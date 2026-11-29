@@ -44,7 +44,7 @@ Depuis le dossier du projet :
 
 L'en-tête de `compose.yaml` (l. 1-10) décrit une installation amont (`docker-compose.ghcr.yml`, `.env.example`, `curl`) qui n'existe pas dans ce dépôt. Ne pas suivre cette procédure.
 
-Chemin : `/home/m720q/mailflow` est un lien symbolique vers `/home/m720q/projects/mailflow`. Le cron et `backup.sh` utilisent le premier chemin.
+Chemin : `/home/m720q/mailflow` est un lien symbolique vers `/home/m720q/projects/mailflow`. Le cron appelle les scripts par le premier chemin ; `backup.sh` et `surveiller-reception.sh` trouvent leurs fichiers à côté d'eux-mêmes (lien résolu), sans dépendre de ce raccourci.
 
 ## Accès et réseau
 
@@ -76,9 +76,9 @@ Le fichier `.env` est à la racine, ignoré par git. Son contenu n'est pas docum
 ## Sauvegardes
 
 - Script : `backup.sh`. Lancé chaque jour à 03:30 par la crontab de l'utilisateur m720q (via `cron-wrap` et le contrôle Rustrak `mailflow-backup`). Journal : `backups/backup.log`, qui reçoit la sortie standard et d'erreur de la ligne de crontab (`2>&1`) et une ligne horodatée `OK …` ou `ECHEC …` par exécution. Dernière écriture : 2026-11-28 03:30 (date du fichier ; contenu non lu) : le passage réel tourne.
-- Destination : `$HOME/mailflow/backups`, soit `backups/` dans ce dossier.
+- Destination : `backups/` à côté du script, soit ce dossier (`$HOME/mailflow/backups` par le raccourci).
 - Méthode : `docker exec mailflow-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'` (format custom), chaque `docker exec` sous `timeout` (900 s par défaut). Le fichier est écrit en `.dump.tmp`, vérifié, puis renommé en `mailflow-auto-AAAAMMJJ-HHMM.dump`. `umask 077` : fichiers en 600. Verrou `flock` : une seconde exécution simultanée échoue visiblement. Espace disque vérifié avant le dump : au moins deux fois la taille du dernier dump (plancher 100 Mo).
-- Rétention : les 7 plus récents dumps **automatiques** au premier niveau de `backups/` : `mailflow-auto-*.dump` et, pendant la transition, l'ancien format `mailflow-AAAAMMJJ-0330.dump`. Les dumps manuels (`mailflow-AAAAMMJJ-HHMM.dump` hors 03:30, `failback-*`, `pre-failback-*`) ne sont ni comptés ni supprimés par `backup.sh` ; un cron séparé (`mailflow-dumps-retention`, 04:15) supprime les dumps non automatiques de plus de 30 jours. Les sous-dossiers, comme `pre-4.0.5-20261025-211311/`, ne sont pas concernés.
+- Rétention : les 7 plus récents dumps **automatiques** au premier niveau de `backups/` : `mailflow-auto-*.dump` (plus aucun dump à l'ancien nom `mailflow-AAAAMMJJ-0330.dump` depuis fin novembre 2026). Les dumps manuels (`mailflow-AAAAMMJJ-HHMM.dump`, `failback-*`, `pre-failback-*`) ne sont ni comptés ni supprimés par `backup.sh` ; un cron séparé (`mailflow-dumps-retention`, 04:15) supprime les dumps non automatiques de plus de 30 jours. Les sous-dossiers, comme `pre-4.0.5-20261025-211311/`, ne sont pas concernés.
 - Vérification du dump : taille non nulle, puis `docker exec -i mailflow-postgres pg_restore --list < "$TMP"` avec au moins une entrée `TABLE DATA`. Un seul chemin utilise les outils du conteneur : aucune dépendance Postgres sur l'hôte, aucune copie ni fichier temporaire dans le conteneur. En cas d'échec : dump `.tmp` retiré, ligne `ECHEC`, code de sortie 1, pas de rotation.
 - Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`. Faux Docker, HOME temporaire ; succès, permissions 600, rétention de sept dumps automatiques, conservation des manuels et quatre échecs simulés validés. Syntaxe `sh -n` valide.
 - Vérification réelle en lecture seule : le dump existant `mailflow-20261102-1159.dump` est accepté par `pg_restore --list` via stdin dans le conteneur (34 entrées `TABLE DATA`). Cela ne prouve pas une restauration.
