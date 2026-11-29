@@ -41,7 +41,7 @@ export function redact(value, max = 300) {
   return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
-export function isNoisy(err) {
+function isNoisy(err) {
   if (!err) return false;
   const code = typeof err === 'object' ? err.code : undefined;
   if (typeof code === 'string' && NOISY_CODES.has(code)) return true;
