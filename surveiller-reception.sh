@@ -55,12 +55,6 @@ envoyer() {
   return 1
 }
 
-if [ $(( DEDUP_SECONDES % 3600 )) -eq 0 ]; then
-  delai_dedup="$(( DEDUP_SECONDES / 3600 )) h"
-else
-  delai_dedup="$(( DEDUP_SECONDES / 60 )) min"
-fi
-
 # Un conteneur arrêté n'écrit plus d'erreurs : ce n'est pas un retour à la normale.
 if [ "$(docker inspect -f '{{.State.Running}}' "$CONTENEUR" 2>/dev/null)" != "true" ]; then
   impossible "$CONTENEUR absent ou arrêté"
@@ -108,7 +102,7 @@ for domaine in $(printf '%s\n' "$lignes_erreur" | grep -oE '@[A-Za-z0-9.-]+/' | 
   if [ -f "$state_file" ]; then
     dernier=$(cat "$state_file" 2>/dev/null || echo 0)
     if [ "$now" -lt $(( dernier + DEDUP_SECONDES )) ]; then
-      echo "$(date -Is) SKIP: $domaine déjà alerté il y a moins de $delai_dedup ($nb erreurs récentes)"
+      echo "$(date -Is) SKIP: $domaine déjà alerté le $(date -d "@$dernier" -Is) ($nb erreurs récentes)"
       continue
     fi
   fi

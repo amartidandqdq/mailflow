@@ -70,7 +70,7 @@ UTILITIES = ("bash", "basename", "cat", "date", "dirname", "grep", "mkdir",
 class SurveillerReceptionTests(unittest.TestCase):
     def setUp(self):
         self.root, self.script, path = make_sandbox(
-            self, "surveiller-reception.sh", "surveiller-reception.sh",
+            self, "surveiller-reception.sh",
             {"docker": FAKE_DOCKER, "logger": FAKE_LOGGER}, UTILITIES)
         telegram = self.root / "telegram-alert.sh"
         telegram.write_text(FAKE_TELEGRAM)
@@ -186,12 +186,6 @@ class SurveillerReceptionTests(unittest.TestCase):
                 result = self.run_script(docker=docker, **extra)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("contrôle impossible", self.logger_log.read_text())
-
-    def test_dedup_message_follows_the_configured_delay(self):
-        self.assertEqual(self.run_script(docker="dead", DEDUP_SECONDES="3600").returncode, 1)
-        result = self.run_script(docker="dead", DEDUP_SECONDES="3600")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("moins de 1 h", result.stdout)
 
     def test_recovery_message_clears_state(self):
         self.assertEqual(self.run_script(docker="dead").returncode, 1)
