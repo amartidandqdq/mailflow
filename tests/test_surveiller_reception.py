@@ -42,6 +42,7 @@ case "$DOCKER_MODE" in
   burst) printf '%s\\n%s\\n%s\\n' "$NORMAL_LOG" "$DEAD_LOG" "$DEAD_LOG";;
   blip) printf '%s\\n%s\\n' "$NORMAL_LOG" "$DEAD_LOG";;
   no-container) echo "Error: No such container: mailflow-backend" >&2; exit 1;;
+  logs-failure) exit 1;;
   *) echo "Unexpected DOCKER_MODE" >&2; exit 99;;
 esac
 """
@@ -173,19 +174,16 @@ class SurveillerReceptionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.telegram_calls(), [])
 
-    def test_missing_container_outside_standby_fails(self):
-        result = self.run_script(docker="no-container")
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertEqual(self.telegram_calls(), [])
-
-    def test_every_impossible_check_reaches_syslog(self):
-        cases = (("no-container", {}), ("healthy", {"STARTED_AT": "pas une date"}))
+    def test_every_impossible_check_fails_to_syslog_without_alert(self):
+        cases = (("no-container", {}), ("healthy", {"STARTED_AT": "pas une date"}),
+                 ("logs-failure", {}))
         for docker, extra in cases:
             with self.subTest(docker=docker, **extra):
                 self.logger_log.unlink(missing_ok=True)
                 result = self.run_script(docker=docker, **extra)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("contrôle impossible", self.logger_log.read_text())
+                self.assertEqual(self.telegram_calls(), [])
 
     def test_recovery_message_clears_state(self):
         self.assertEqual(self.run_script(docker="dead").returncode, 1)
