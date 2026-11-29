@@ -1,52 +1,27 @@
-# Configuration Docker — ignore les données, secrets et artefacts.
-#
-# RÈGLE: on versionne ce qui est écrit à la main (compose, configs, scripts).
-# On ignore ce qui est généré, ce qui est volumineux, et ce qui est secret.
-# Un .env ou un token dans l'historique git est très difficile à retirer
-# (il faut réécrire l'historique); ces fichiers sont censés être couverts par
-# la sauvegarde vers le nuc (backup-to-nuc.sh, contenu et chiffrement non vérifiés),
-# donc les ignorer ici ne devrait rien faire perdre.
+# Ce dépôt est une copie publique (fork) : rien de secret ni de données de messagerie dedans.
+# Un .env ou un token dans l'historique git est très difficile à retirer (réécriture de l'historique).
 
 # --- secrets : jamais dans git ---
 .env
 .env.*
-!.env.example
 *.env
 !.env.example
 *token*
-*token
-.token
 *.key
 *.pem
 *.p12
-auth.json
-client-key.txt
 secrets/
-*watcher.env
 
-# --- données applicatives volumineuses ---
-data/
-cache/
+# --- données : dumps de la base (contiennent des mails) ---
 backups/
-jaeger-badger/
-publisher-data/
-codex-home/
-home/
-config/data/
-*/data/
-*.db
-*.db-wal
-*.db-shm
-*.sqlite
-*.sqlite3
 *.dump
 *.sql
-*.zip
 *.tar
 *.tar.gz
 *.tar.zst
+*.zip
 
-# --- sauvegardes ponctuelles de fichiers de config ---
+# --- copies ponctuelles et fichiers temporaires ---
 *.bak
 *.bak-*
 *.bak.*
@@ -56,31 +31,14 @@ config/data/
 *.orig
 *.rej
 *~
-
-# --- artefacts de déploiement GSD (supposés générés par le rollout : non vérifié) ---
 compose.gsd-*.candidate.yaml
-gsd-*-verification.json
-*-verification.json
-binds-manifest.txt
-docker-data/
-
-# --- logs générés ---
-*.log
-
-# --- divers ---
-__pycache__/
-*.pyc
-.gitignore.local
-
-# --- répertoires de configuration générés au runtime par les conteneurs ---
-# (exemples jellyfin/config, transmission/config, absents de ce dépôt : logs, métadonnées, états de session, contenu non vérifié.
-#  Ce n'est pas de la config écrite à la main, ça bruite l'historique.)
-# Ignore le répertoire config/ À TOUS LES NIVEAUX (données runtime).
-# Ne touche pas à backup-image/ ni aux fichiers config.yaml (noms différents).
-config/
 
 # --- certificats TLS montes dans le frontend (./certs:/etc/nginx/ssl, voir compose.yaml) ---
 certs/
 
-# --- dependances npm de l instrumentation Rustrak (reinstallables : cd rustrak && npm ci --omit=dev --ignore-scripts) ---
+# --- générés ---
+*.log
+__pycache__/
+*.pyc
+# dependances npm de l'instrumentation Rustrak (reinstallables : cd rustrak && npm ci --omit=dev --ignore-scripts)
 rustrak/node_modules/
