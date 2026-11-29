@@ -72,7 +72,6 @@ logs=$(docker logs -t --since "$depuis" "$CONTENEUR" 2>&1) \
 
 alerte_emise=0
 
-# Le début de l'adresse du compte est déjà masqué par l'application.
 lignes_erreur=$(printf '%s\n' "$logs" | grep "Reconcile: could not open .*Connection not available" || true)
 
 if [ "$fenetre_complete" -eq 1 ] && [ -d "$STATE_DIR" ]; then

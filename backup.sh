@@ -1,8 +1,8 @@
 #!/bin/sh
 # Nightly pg_dump (-Fc) of the mailflow database into backups/, verified before it is kept.
 # Exits non-zero on any failure (seen by cron-checkin and backup-watchdog).
-# Rotation keeps the last 7 automatic dumps (mailflow-auto-*.dump); manual dumps
-# (pre-update, failback, any other *.dump) are left to the mailflow-dumps-retention cron.
+# Only mailflow-auto-*.dump are rotated here; manual dumps (pre-update, failback,
+# any other *.dump) are left to the mailflow-dumps-retention cron.
 set -eu
 umask 077  # dumps contain mail data: owner-only
 

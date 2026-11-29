@@ -1,6 +1,5 @@
 // Instrumentation Rustrak de mailflow-backend (code tiers, sans fork) : erreurs seulement.
 //
-// - Charge par NODE_OPTIONS=--import /opt/rustrak/instrument.mjs (dossier monte en lecture seule).
 // - Ne leve jamais (fail-open) : le backend doit demarrer meme sans DSN ni @sentry/node.
 // - MARKERS : les deux console.error du backend qui signalent une erreur de route Express
 //   et un rejet non gere ; le backend les journalise sans les relancer.
