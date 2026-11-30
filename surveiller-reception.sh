@@ -20,6 +20,9 @@
 #   1  alerte émise (envoi réussi ou en échec ; un échec d'envoi est journalisé)
 #   2  contrôle impossible (docker indisponible, conteneur absent hors bascule)
 #
+# Dans STATE_DIR : <domaine>.ts = date de la dernière alerte envoyée (gardée après un retour à la
+# normale, pour ne pas répéter dans la journée), <domaine>.ouvert = retour pas encore annoncé.
+#
 # Réglages par variables d'environnement (défauts ci-dessous) : FENETRE_SECONDES, SEUIL,
 # ECART_SECONDES, DEDUP_SECONDES (au plus une alerte par compte pendant ce délai).
 set -u
@@ -32,7 +35,7 @@ CONTENEUR=mailflow-backend
 FENETRE_SECONDES="${FENETRE_SECONDES:-7200}"
 SEUIL="${SEUIL:-10}"
 ECART_SECONDES="${ECART_SECONDES:-2700}"
-DEDUP_SECONDES="${DEDUP_SECONDES:-21600}"
+DEDUP_SECONDES="${DEDUP_SECONDES:-86400}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/surveiller-reception"
 
 # Bascule en cours : la pile locale peut être arrêtée, contrôle sauté sans échec.
@@ -75,14 +78,14 @@ alerte_emise=0
 lignes_erreur=$(printf '%s\n' "$logs" | grep "Reconcile: could not open .*Connection not available" || true)
 
 if [ "$fenetre_complete" -eq 1 ] && [ -d "$STATE_DIR" ]; then
-  for state_file in "$STATE_DIR"/*.ts; do
-    [ -f "$state_file" ] || continue
-    domaine=$(basename "$state_file" .ts)
+  for ouvert in "$STATE_DIR"/*.ouvert; do
+    [ -f "$ouvert" ] || continue
+    domaine=$(basename "$ouvert" .ouvert)
     if ! printf '%s\n' "$lignes_erreur" | grep -qF "@$domaine/"; then
       msg="Réception MailFlow revenue à la normale pour le compte $domaine (plus d'erreur d'ouverture de dossiers sur la période observée)."
       echo "$(date -Is) OK: $msg"
       if printf '%s\n' "$msg" | envoyer "Réception MailFlow : retour à la normale" "$domaine"; then
-        rm -f "$state_file"
+        rm -f "$ouvert"
       fi
     fi
   done
@@ -113,6 +116,7 @@ for domaine in $(printf '%s\n' "$lignes_erreur" | grep -oE '@[A-Za-z0-9.-]+/' | 
   if printf '%s\n' "$msg" | envoyer "ALERTE réception MailFlow" "$domaine"; then
     mkdir -p "$STATE_DIR"
     printf '%s\n' "$now" > "$state_file"
+    : > "$STATE_DIR/$domaine.ouvert"
   fi
 done
 

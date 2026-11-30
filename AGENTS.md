@@ -1,10 +1,11 @@
 # mailflow — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-11-29
+> Dernière mise à jour de la fiche : 2026-11-30
 
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-11-30** : moins de messages Telegram : une boîte qui ne reçoit plus est signalée au plus une fois par 24 h, même si elle repart entre-temps.
 - **État au 2026-11-29** : version 4.5.1 en service sur m720q, et aussi installée (sans être démarrée) sur le secours. La base est sauvegardée chaque nuit, avec verrou, contrôle de place et délai maximal. Elle est copiée toutes les 10 minutes vers le secours. Les scripts de bascule et de retour ont été durcis le 28/11 et testés seulement avec de fausses commandes : aucun vrai essai depuis celui du 01/11. Une alerte Telegram prévient si une boîte ne reçoit plus (contrôle toutes les 15 minutes). Le moniteur Rustrak `mailflow-reception` suit ce contrôle. Les erreurs sont envoyées à Rustrak. Le signalement du blocage a été déposé chez le créateur (n°832).
 - **Fichiers clés** :
   - `compose.yaml` : liste des services et réglages de base.

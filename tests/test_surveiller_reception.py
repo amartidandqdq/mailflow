@@ -155,11 +155,24 @@ class SurveillerReceptionTests(unittest.TestCase):
         self.assertTrue(state.exists())
         self.assertTrue(state.read_text().strip().isdigit())
 
-    def test_dedup_blocks_second_alert_within_six_hours(self):
+    def test_dedup_blocks_second_alert_within_a_day(self):
         self.assertEqual(self.run_script(docker="dead").returncode, 1)
+        state = self.state_dir / f"{DOMAIN}.ts"
+        state.write_text(str(int(state.read_text()) - 23 * 3600))
         result = self.run_script(docker="dead")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.telegram_calls()), 1)
+
+    def test_failure_back_after_recovery_is_not_repeated_the_same_day(self):
+        self.assertEqual(self.run_script(docker="dead").returncode, 1)
+        self.run_script(docker="healthy")
+        self.assertEqual(self.run_script(docker="dead").returncode, 0)
+        self.assertEqual(self.run_script(docker="healthy").returncode, 0)
+        self.assertEqual(len(self.telegram_calls()), 2)  # une alerte, un retour
+        state = self.state_dir / f"{DOMAIN}.ts"
+        state.write_text(str(int(state.read_text()) - 25 * 3600))
+        self.assertEqual(self.run_script(docker="dead").returncode, 1)
+        self.assertEqual(len(self.telegram_calls()), 3)
 
     def test_send_failure_writes_no_state(self):
         result = self.run_script(docker="dead", send="send-failure")
@@ -185,14 +198,16 @@ class SurveillerReceptionTests(unittest.TestCase):
                 self.assertIn("contrôle impossible", self.logger_log.read_text())
                 self.assertEqual(self.telegram_calls(), [])
 
-    def test_recovery_message_clears_state(self):
+    def test_recovery_message_is_sent_once(self):
         self.assertEqual(self.run_script(docker="dead").returncode, 1)
         result = self.run_script(docker="healthy")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.telegram_calls()
         self.assertEqual(len(calls), 2)
         self.assertIn("normale", calls[1])
-        self.assertFalse((self.state_dir / f"{DOMAIN}.ts").exists())
+        self.assertFalse((self.state_dir / f"{DOMAIN}.ouvert").exists())
+        self.run_script(docker="healthy")
+        self.assertEqual(len(self.telegram_calls()), 2)
 
 
 if __name__ == "__main__":
