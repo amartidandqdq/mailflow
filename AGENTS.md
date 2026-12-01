@@ -1,12 +1,13 @@
 # mailflow — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-11-30
+> Dernière mise à jour de la fiche : 2026-12-01
 
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-01** : version 4.5.2 (correctifs) en service sur m720q, et chargée sans être démarrée sur le secours. Le blocage de réception (n°832) n'est pas corrigé par cette version.
 - **État au 2026-11-30** : moins de messages Telegram : une boîte qui ne reçoit plus est signalée au plus une fois par 24 h, même si elle repart entre-temps.
-- **État au 2026-11-29** : version 4.5.1 en service sur m720q, et aussi installée (sans être démarrée) sur le secours. La base est sauvegardée chaque nuit, avec verrou, contrôle de place et délai maximal. Elle est copiée toutes les 10 minutes vers le secours. Les scripts de bascule et de retour ont été durcis le 28/11 et testés seulement avec de fausses commandes : aucun vrai essai depuis celui du 01/11. Une alerte Telegram prévient si une boîte ne reçoit plus (contrôle toutes les 15 minutes). Le moniteur Rustrak `mailflow-reception` suit ce contrôle. Les erreurs sont envoyées à Rustrak. Le signalement du blocage a été déposé chez le créateur (n°832).
+- **État au 2026-11-29** : la base est sauvegardée chaque nuit, avec verrou, contrôle de place et délai maximal. Elle est copiée toutes les 10 minutes vers le secours. Les scripts de bascule et de retour ont été durcis le 28/11 et testés seulement avec de fausses commandes : aucun vrai essai depuis celui du 01/11. Une alerte Telegram prévient si une boîte ne reçoit plus (contrôle toutes les 15 minutes). Le moniteur Rustrak `mailflow-reception` suit ce contrôle. Les erreurs sont envoyées à Rustrak. Le signalement du blocage a été déposé chez le créateur (n°832).
 - **Fichiers clés** :
   - `compose.yaml` : liste des services et réglages de base.
   - `compose.override.yaml` : versions figées et réglages propres à m720q.
@@ -17,7 +18,7 @@
 - **Lancer / tester** : `docker compose up -d` pour lancer ; `docker compose ps` pour l'état. Tests : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` (sauvegarde et `surveiller-reception.sh`) et `cd rustrak && npm test` (Rustrak). Après un nouveau clonage : `cd rustrak && npm ci --omit=dev --ignore-scripts`. Ne pas partager la sortie de `docker compose config` : elle peut contenir des secrets.
 - **Liens** : logiciel MailFlow du projet `maathimself/mailflow` (images prêtes à l'emploi). Machine de secours pi5max (alias `pihole`), à ne jamais démarrer en même temps que m720q. Tailscale (accès privé). Projet `rustrak` (suivi des erreurs et des tâches automatiques). Scripts hors dépôt dans le dossier personnel : `mailflow-sync.sh`, `mailflow-failback.sh`, `sync-watchdog.sh`, `backup-to-5max.sh`. `/home/m720q/mailflow` est un raccourci vers ce dossier. Sur GitHub, ce dépôt est une copie **publique** (fork) : rien de secret dedans. Envoyer avec `git push origin HEAD:deploy/m720q`, jamais vers la branche `main` distante ni vers le projet d'origine.
 - **En attente** (à revérifier avant d'agir) :
-  - Faire un vrai essai de bascule vers le secours en 4.5.1, puis le retour (voir `TEST-BASCULE.md`).
+  - Faire un vrai essai de bascule vers le secours en 4.5.2, puis le retour (voir `TEST-BASCULE.md`).
   - Garder hors de la machine une copie de la clé `ENCRYPTION_KEY`, et décider quoi faire si elle est vide.
   - Supprimer ou chiffrer `compose.gsd-005.candidate.yaml` et les anciennes copies de `.env` (voir README).
   - Tester une vraie restauration de sauvegarde sur m720q et le cas où m720q tombe en panne.
