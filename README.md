@@ -18,6 +18,7 @@ Dépôt de configuration de la stack MailFlow. Il ne contient que la configurati
 - `compose.rustrak.yaml` et `rustrak/` : surcouche Rustrak (erreurs du backend), m720q seulement (voir « Rustrak »).
 - `backup.sh` : sauvegarde de la base (voir « Sauvegardes »).
 - `surveiller-reception.sh` : détecte les boîtes qui ne reçoivent plus et alerte (voir « Une boîte ne reçoit plus »).
+- `surveiller-ia.sh` : détecte un assistant IA muet et alerte (voir « L'assistant IA ne répond plus »).
 - `.gitignore`.
 
 Ignorés (présents localement) : `.env`, `backups/`, `compose.gsd-005.candidate.yaml`. Le dossier `certs/` (vide actuellement) est ignoré par `.gitignore` (règle `certs/`). Les anciens fichiers `.bak-*` et `.env.bak-*` ont été supprimés.
@@ -110,6 +111,21 @@ Action : `docker restart mailflow-backend` (quelques secondes de coupure, pas de
 Vérification : les nouveaux messages arrivent dans la boîte ; plus d'erreur « Reconcile: could not open » dans `docker logs --since 2h mailflow-backend` ; le message « retour à la normale » arrive dans les 2 h.
 
 Détection automatique : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, slug Rustrak `mailflow-reception`, journal `~/surveiller-reception.log`) compte ces erreurs par domaine et alerte via `telegram-alert.sh` : 10 erreurs sur 2 h, étalées sur au moins 45 min = échec persistant ; au plus une alerte par compte et par 24 h, même après un retour à la normale (depuis le 2026-11-30) ; retour à la normale annoncé une fois, après une fenêtre entière sans erreur. Se coupe tout seul pendant une bascule (marqueur `.standby-active`). Pas de redémarrage automatique : le message dit quoi faire. Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` (faux Docker, même suite que la sauvegarde).
+
+## L'assistant IA ne répond plus (ajouté le 2026-12-01)
+
+Symptôme : dans Mailflow, la rédaction assistée et le résumé de message échouent (« AI request failed »), alors que le reste de la messagerie fonctionne. Le test de connexion des réglages d'administration affiche l'erreur complète.
+
+Deux causes vues le 01/12/2026, reconnaissables au code de l'erreur :
+
+- **404 « The requested model is not available from the provider »** : le modèle réglé n'existe plus dans le catalogue du fournisseur. Choisir un modèle présent dans la liste (voir plus bas).
+- **401 « mux_unauthorized »** : la clé (jeton) a changé et n'est plus connue du relais. Remettre la clé attendue par le relais (client `mailflow` de `~/kb-router/secrets/client-tokens.json`, qui ne garde qu'une empreinte et non la valeur).
+
+Réglage actuel, dans l'administration (stocké en base, pas dans un fichier de ce dépôt) : adresse `http://172.17.0.1:18800/ocx/v1`, modèle `mistral/deepseek-v4-1-flash-1017`. Ne pas ajouter `/chat/completions` à l'adresse : Mailflow le fait lui-même.
+
+Lister les modèles réellement servis : `curl -s http://127.0.0.1:10100/v1/models`. Tester un modèle depuis le conteneur, comme le fait l'interface : `docker exec mailflow-backend node --input-type=module -e 'const s=await import("/app/src/services/aiProvider.js"); await s.testAiProvider()'` — cette fonction relit la configuration en base, elle ne prend aucun argument.
+
+Détection automatique : `surveiller-ia.sh` (dans le dépôt, cron toutes les 15 min, slug Rustrak `mailflow-ia`, journal `~/surveiller-ia.log`) appelle ce même test et alerte via `telegram-alert.sh` : deux échecs consécutifs = panne confirmée, une alerte au plus par 24 h, retour à la normale annoncé une fois. Il se coupe pendant une bascule (marqueur `.standby-active`) et ne modifie rien. Tests hors production : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`.
 
 ## Points connus (état au 2026-10-30, mis à jour le 2026-11-28 là où indiqué)
 
