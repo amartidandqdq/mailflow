@@ -33,7 +33,7 @@ backups/
 *~
 compose.gsd-*.candidate.yaml
 
-# --- certificats TLS montes dans le frontend (./certs:/etc/nginx/ssl, voir compose.yaml) ---
+# --- certificats TLS montes dans le frontend (./certs:/etc/mailflow/certs, voir compose.yaml) ---
 certs/
 
 # --- générés ---

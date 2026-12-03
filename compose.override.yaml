@@ -22,13 +22,9 @@ services:
     <<: *durcissement
     image: "ghcr.io/maathimself/mailflow-frontend@sha256:60c959ad7b76ab8ea7b53f073caefc18a6d8f87345e31550ba72c59f36c7e335"
     environment:
-      NGINX_TLS: "off"
+      TLS_MODE: "off"
     mem_limit: "256m"
   postgres:
     <<: *durcissement
     image: "postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"
     mem_limit: "2g"
-  redis:
-    <<: *durcissement
-    image: "redis@sha256:57e4255cc971b1c8d6f8a6ca283ac01bc3ecdd914273ef6bfaede87aaecd6541"
-    mem_limit: "1g"

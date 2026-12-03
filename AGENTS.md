@@ -1,10 +1,11 @@
 # mailflow — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-01
+> Dernière mise à jour de la fiche : 2026-12-03
 
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-03** : le conteneur Redis, inutilisé par le backend depuis la 4.4, a été retiré de la pile (compose.yaml, override, volume supprimé) et le frontend est passé à la configuration v4.4+ officielle (TLS_MODE, healthcheck 2080, montages caddy) ; le service obsolète `caddy` (profil https) a été supprimé. Backend, frontend et postgres healthy après le redéploiement, HTTP 200 en local et sur l'adresse tailnet, instrumentation Rustrak et assistant IA vérifiés. Nettoyage sécurité fait sur les deux machines : `compose.gsd-005.candidate.yaml`, `backups/ai_config-*.json` (clé en clair), `backups/pre-4.0.5-*/` (vieux `.env`) et tous les `.bak-*` du secours supprimés ; la rétention des dumps ne touche plus que la racine de `backups/` (`-maxdepth 1`). Le blocage de réception outlook.com (n°832) est revenu tout seul le 03/12 au matin ; le ticket reste sans réponse.
 - **État au 2026-12-01** : version 4.5.2 (correctifs) en service sur m720q, et chargée sans être démarrée sur le secours. Le blocage de réception (n°832) n'est pas corrigé par cette version.
 - **État au 2026-12-01 (assistant IA)** : l'assistant IA de Mailflow passe par le relais de la machine, adresse `http://172.17.0.1:18800/ocx/v1`, modèle `mistral/deepseek-v4-1-flash-1017`. Ce réglage vit dans la base (réglages d'administration), pas dans un fichier du dépôt. Un contrôle toutes les 15 minutes (`surveiller-ia.sh`, moniteur Rustrak `mailflow-ia`) prévient par Telegram si l'assistant ne répond plus ; deux échecs de suite sont nécessaires. Le 01/12, deux pannes successives ont eu deux causes différentes : un modèle retiré du catalogue (erreur 404) et un jeton remplacé (erreur 401). Le message d'alerte donne le détail.
 - **État au 2026-11-30** : moins de messages Telegram : une boîte qui ne reçoit plus est signalée au plus une fois par 24 h, même si elle repart entre-temps.
@@ -22,9 +23,8 @@
 - **En attente** (à revérifier avant d'agir) :
   - Faire un vrai essai de bascule vers le secours en 4.5.2, puis le retour (voir `TEST-BASCULE.md`).
   - Garder hors de la machine une copie de la clé `ENCRYPTION_KEY`, et décider quoi faire si elle est vide.
-  - Supprimer ou chiffrer `compose.gsd-005.candidate.yaml` et les anciennes copies de `.env` (voir README).
   - Tester une vraie restauration de sauvegarde sur m720q et le cas où m720q tombe en panne.
-  - Suivre la réponse du créateur au signalement n°832 (boîtes qui ne reçoivent plus).
+  - Suivre la réponse du créateur au signalement n°832 (boîtes qui ne reçoivent plus) ; revenu à la normale seul le 03/12, cause racine toujours pas corrigée amont.
 
 ## Règle d'auto-mise-à-jour (obligatoire)
 
