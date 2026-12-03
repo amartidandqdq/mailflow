@@ -176,3 +176,7 @@ Détection automatique : `surveiller-ia.sh` (dans le dépôt, cron toutes les 15
 - **pi5max** : rien n'est propagé automatiquement (`mailflow-sync.sh` n'envoie que des dumps, `backup-to-5max.sh` archive dans `/mnt/ssd/m720q-backups`, le dépôt de pi5max n'a pas de remote). **Ne pas recopier** sur pi5max les lignes `COMPOSE_FILE` et `RUSTRAK_DSN_MAILFLOW` du `.env` : le réseau `rustrak-mailflow` n'y existe pas (vérifié le 2026-11-28 : seuls bridge/host/none) et `mailflow-failover.sh up` échouerait. Copier `compose.yaml`/`compose.override.yaml` reste sans risque (la surcouche est dans un fichier séparé).
 - **Retour arrière** : retirer les 3 lignes Rustrak de `.env`, puis `docker compose up -d --no-deps backend` ; `git revert` du commit pour les fichiers. Dump pris avant la recréation : `backups/mailflow-pre-rustrak-20261125-1354.dump`.
 - **Réception** : `surveiller-reception.sh` (dans le dépôt, cron toutes les 15 min, slug Rustrak `mailflow-reception`, journal `~/surveiller-reception.log`) — voir « Une boîte ne reçoit plus ».
+
+## CI locale
+
+Les vérifications tournent sur la machine, pas sur GitHub Actions : `scripts/ci.sh` lance les tests unittest et `npm test` de `rustrak/`, puis `gitleaks` sur les commits poussés. Il est appelé par `ci-local` et par le hook `.githooks/pre-push`, qui bloque le push si la CI échoue. Après un clone : `ci-local install`. Un échec est corrigé seul par `rustrak-autofix/ci_local_fix.py` (cron 5 min, push direct sur `main`).
