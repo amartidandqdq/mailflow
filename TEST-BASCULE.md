@@ -49,7 +49,7 @@ Attendu : `200` (m720q répond).
 
 ## 2. Fenêtre conseillée et estimation de coupure
 
-- **Fenêtre** : hors heures d'utilisation (soirée tardive / nuit, ou créneau convenu avec les utilisateurs), **juste après un passage de la synchro** (toutes les 10 minutes) pour minimiser la perte potentielle. Prévenir les utilisateurs : double reconnexion prévue (Redis).
+- **Fenêtre** : hors heures d'utilisation (soirée tardive / nuit, ou créneau convenu avec les utilisateurs), **juste après un passage de la synchro** (toutes les 10 minutes) pour minimiser la perte potentielle. Prévenir les utilisateurs : double reconnexion prévue (une après la bascule, une après le retour ; les sessions ne sont plus conservées depuis le retrait de Redis).
 - **Durée totale du test : ~20 à 30 min.**
 
 | Phase | Coupure HTTP estimée | Détail |
