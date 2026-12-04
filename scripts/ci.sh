@@ -3,6 +3,7 @@
 # Lancé par `ci-local` (hook pre-push) sur une copie propre du commit ; à la main : `ci-local`.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
+source "$CI_LIB"
 
 echo "::: tests"
 python3 -m unittest discover -s tests
@@ -19,6 +20,4 @@ echo "::: rustrak (npm test)"
 
 # Secrets : les commits poussés. Sans base connue, tous les commits absents des branches distantes
 # (pas seulement le dernier). L'historique déjà publié a été vérifié sans fuite le 2026-12-04.
-echo "::: gitleaks"
-if [ -n "${CI_BASE:-}" ]; then range="$CI_BASE..$CI_REV"; else range="$CI_REV --not --remotes"; fi
-gitleaks git --no-banner --redact --log-opts "$range" "$CI_REPO"
+ci_gitleaks
