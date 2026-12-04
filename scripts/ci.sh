@@ -17,9 +17,8 @@ echo "::: rustrak (npm test)"
   fi
   npm test )
 
-# Secrets : les commits poussés (sans base connue, seulement le dernier : l'historique ancien a des
-# jetons factices dans les tests).
+# Secrets : les commits poussés. Sans base connue, tous les commits absents des branches distantes
+# (pas seulement le dernier). L'historique déjà publié a été vérifié sans fuite le 2026-12-04.
 echo "::: gitleaks"
-range=(--log-opts "-1")
-[ -n "${CI_BASE:-}" ] && range=(--log-opts "$CI_BASE..$CI_REV")
-gitleaks git --no-banner --redact "${range[@]}" "$CI_REPO"
+if [ -n "${CI_BASE:-}" ]; then range="$CI_BASE..$CI_REV"; else range="$CI_REV --not --remotes"; fi
+gitleaks git --no-banner --redact --log-opts "$range" "$CI_REPO"
