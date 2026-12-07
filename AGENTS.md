@@ -5,6 +5,7 @@
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-07 (version 4.5.3)** : MailFlow 4.5.3 en service sur m720q, et chargé sans être démarré sur le secours. Elle corrige le blocage de réception (n°832) d'après les notes du créateur, avec des correctifs de sécurité ; aucune migration de base. Vérifié : services en bonne santé, boîtes reconnectées, assistant IA et suivi Rustrak OK. Sauvegarde juste avant : `backups/mailflow-auto-20261207-2334.dump`. Retour arrière : `git revert` du commit puis `docker compose up -d`.
 - **État au 2026-12-07 (base)** : Postgres passé à 16.16 (nouveau build de `postgres:16-alpine`), index reconstruits, backend et frontend en bonne santé. Le secours utilise maintenant exactement la même image (téléchargée et vérifiée, pile laissée arrêtée). Sauvegarde juste avant : `backups/mailflow-auto-20261207-1708.dump`.
 - **État au 2026-12-07 (assistant IA)** : l'assistant IA passe maintenant par le pont Vibe du relais (quota Mistral Vibe, phase 2a) : adresse `http://172.17.0.1:18800/vibe/v1`, modèle `zai-glm-5-3-flash`. Vérifié le 07/12 : test de connexion OK, réponse en flux (SSE) OK, `surveiller-ia.sh` OK. Le réglage vit toujours dans la base, pas dans le dépôt.
 - **État au 2026-12-04** : CI locale complétée : le hook appelle `ci-local` par son chemin complet (marche aussi sous cron), `gitleaks` vérifie tous les commits pas encore envoyés (avant : le dernier seulement), et la correction automatique vise bien `deploy/m720q`.
@@ -32,10 +33,10 @@
 - **Lancer / tester** : `docker compose up -d` pour lancer ; `docker compose ps` pour l'état. Tests : `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` (sauvegarde, `surveiller-reception.sh` et `surveiller-ia.sh`) et `cd rustrak && npm test` (Rustrak). Après un nouveau clonage : `cd rustrak && npm ci --omit=dev --ignore-scripts`. Ne pas partager la sortie de `docker compose config` : elle peut contenir des secrets.
 - **Liens** : logiciel MailFlow du projet `maathimself/mailflow` (images prêtes à l'emploi). Machine de secours pi5max (alias `pihole`), à ne jamais démarrer en même temps que m720q. Tailscale (accès privé). Projet `rustrak` (suivi des erreurs et des tâches automatiques). Scripts hors dépôt dans le dossier personnel : `mailflow-sync.sh`, `mailflow-failback.sh`, `sync-watchdog.sh`, `backup-to-5max.sh`. `/home/m720q/mailflow` est un raccourci vers ce dossier. Sur GitHub, ce dépôt est une copie **publique** (fork) : rien de secret dedans. Envoyer avec `git push origin HEAD:deploy/m720q`, jamais vers la branche `main` distante ni vers le projet d'origine.
 - **En attente** (à revérifier avant d'agir) :
-  - Faire un vrai essai de bascule vers le secours en 4.5.2, puis le retour (voir `TEST-BASCULE.md`).
+  - Faire un vrai essai de bascule vers le secours en 4.5.3, puis le retour (voir `TEST-BASCULE.md`).
   - Garder hors de la machine une copie de la clé `ENCRYPTION_KEY`, et décider quoi faire si elle est vide.
   - Tester une vraie restauration de sauvegarde sur m720q et le cas où m720q tombe en panne.
-  - Suivre la réponse du créateur au signalement n°832 (boîtes qui ne reçoivent plus) ; revenu à la normale seul le 03/12, cause racine toujours pas corrigée amont.
+  - Vérifier dans la durée que le blocage de réception (n°832, corrigé en 4.5.3 selon le créateur) ne revient pas ; l'alerte `mailflow-reception` reste en place.
 
 ## Règle d'auto-mise-à-jour (obligatoire)
 
