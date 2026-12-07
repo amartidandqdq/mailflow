@@ -3,6 +3,7 @@
 # Lancé par `ci-local` (hook pre-push) sur une copie propre du commit ; à la main : `ci-local`.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
+# shellcheck source=/dev/null
 source "$CI_LIB"
 
 echo "::: tests"
