@@ -5,6 +5,7 @@
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-09 (Rustrak `request aborted`)** : `rustrak/rustrak-mailflow.mjs` filtre aussi les requêtes interrompues par le client (`ECONNABORTED`, `request aborted`) en plus des erreurs réseau/IMAP transitoires.
 - **État au 2026-12-09 (healthchecks espacés)** : contrôles de santé Docker espacés à `120s` (frontend, backend) et `60s` (postgres) avec `start_interval: 5s` pour alléger la charge continue de Docker sans ralentir le démarrage.
 - **État au 2026-12-07 (version 4.5.3)** : MailFlow 4.5.3 en service sur m720q, et chargé sans être démarré sur le secours. Elle corrige le blocage de réception (n°832) d'après les notes du créateur, avec des correctifs de sécurité ; aucune migration de base. Vérifié : services en bonne santé, boîtes reconnectées, assistant IA et suivi Rustrak OK. Sauvegarde juste avant : `backups/mailflow-auto-20261207-2334.dump`. Retour arrière : `git revert` du commit puis `docker compose up -d`.
 - **État au 2026-12-07 (base)** : Postgres passé à 16.16 (nouveau build de `postgres:16-alpine`), index reconstruits, backend et frontend en bonne santé. Le secours utilise maintenant exactement la même image (téléchargée et vérifiée, pile laissée arrêtée). Sauvegarde juste avant : `backups/mailflow-auto-20261207-1708.dump`.

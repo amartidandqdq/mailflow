@@ -12,6 +12,7 @@ const MARKERS = new Map([
 const NOISY_CODES = new Set([
   'ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'EHOSTUNREACH',
   'ENETUNREACH', 'EPIPE', 'ETIMEOUT', 'ESOCKET', 'ECONNECTION', 'NoConnection', 'ClosedAfterConnectTLS',
+  'ECONNABORTED',
 ]);
 const NOISY_RX = [
   /\bgetaddrinfo\b/i,
@@ -19,6 +20,7 @@ const NOISY_RX = [
   /socket hang up/i,
   /Socket timeout/i,
   /Unexpected close/i,
+  /\brequest aborted\b/i,
   new RegExp(`\\b(?:${[...NOISY_CODES].join('|')})\\b`),
 ];
 

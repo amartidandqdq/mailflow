@@ -93,6 +93,8 @@ test('erreurs IMAP/DNS bruyantes ignorees', () => {
     [event('Connection not available'), new Error('Connection not available')],
     [event('read ECONNRESET'), undefined],
     [event('write EPIPE'), undefined],
+    [event('request aborted'), withCode('request aborted', 'ECONNABORTED')],
+    [event('request aborted'), undefined],
   ];
   for (const [ev, err] of dropped) {
     assert.equal(scrubEvent(ev, { originalException: err }), null, ev.exception.values[0].value);
