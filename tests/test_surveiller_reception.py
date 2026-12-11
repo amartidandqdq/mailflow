@@ -209,6 +209,16 @@ class SurveillerReceptionTests(unittest.TestCase):
         self.run_script(docker="healthy")
         self.assertEqual(len(self.telegram_calls()), 2)
 
+    def test_corrupted_state_timestamp_falls_back_to_zero_and_alerts(self):
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        for bad in ("", "corrupted"):
+            with self.subTest(bad=bad):
+                self.telegram_log.unlink(missing_ok=True)
+                (self.state_dir / f"{DOMAIN}.ts").write_text(bad)
+                result = self.run_script(docker="dead")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(len(self.telegram_calls()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

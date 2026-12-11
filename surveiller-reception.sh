@@ -103,6 +103,7 @@ for domaine in $(printf '%s\n' "$lignes_erreur" | grep -oE '@[A-Za-z0-9.-]+/' | 
   state_file="$STATE_DIR/$domaine.ts"
   if [ -f "$state_file" ]; then
     dernier=$(cat "$state_file" 2>/dev/null || echo 0)
+    case "$dernier" in ''|*[!0-9]*) dernier=0 ;; esac
     if [ "$now" -lt $(( dernier + DEDUP_SECONDES )) ]; then
       echo "$(date -Is) SKIP: $domaine déjà alerté le $(date -d "@$dernier" -Is) ($nb erreurs récentes)"
       continue
