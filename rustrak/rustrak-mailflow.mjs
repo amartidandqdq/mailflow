@@ -14,17 +14,11 @@ const NOISY_CODES = new Set([
   'ENETUNREACH', 'EPIPE', 'ETIMEOUT', 'ESOCKET', 'ECONNECTION', 'NoConnection', 'ClosedAfterConnectTLS',
   'ECONNABORTED',
 ]);
-const NOISY_RX = [
-  /\bgetaddrinfo\b/i,
-  /Connection not available/i,
-  /socket hang up/i,
-  /Socket timeout/i,
-  /Unexpected close/i,
-  /\brequest aborted\b/i,
-  new RegExp(`\\b(?:${[...NOISY_CODES].join('|')})\\b`),
-];
+const NOISY_MSG_RX = /\bgetaddrinfo\b|Connection not available|socket hang up|Socket timeout|Unexpected close|\brequest aborted\b/i;
+const NOISY_CODE_RX = new RegExp(`\\b(?:${[...NOISY_CODES].join('|')})\\b`);
 
-const ALLOWED_TAGS = new Set(['source']);
+const ALLOWED_TAGS = ['source'];
+const EVENT_KEYS = ['event_id', 'timestamp', 'level', 'platform', 'sdk', 'release', 'environment', 'fingerprint', 'type'];
 const FRAME_KEYS = ['filename', 'abs_path', 'function', 'module', 'lineno', 'colno', 'in_app'];
 const HOOKED = Symbol.for('rustrak.mailflow.consoleHooked');
 
@@ -48,7 +42,7 @@ function isNoisy(err) {
   const code = typeof err === 'object' ? err.code : undefined;
   if (typeof code === 'string' && NOISY_CODES.has(code)) return true;
   const text = typeof err === 'string' ? err : `${err.message ?? ''}`;
-  return NOISY_RX.some((rx) => rx.test(text));
+  return NOISY_MSG_RX.test(text) || NOISY_CODE_RX.test(text);
 }
 
 function scrubFrame(frame) {
@@ -65,7 +59,12 @@ function scrubExceptionValue(v) {
     out.mechanism = { type: v.mechanism.type, handled: v.mechanism.handled };
   }
   if (v.stacktrace && Array.isArray(v.stacktrace.frames)) {
-    out.stacktrace = { frames: v.stacktrace.frames.map(scrubFrame).filter(Boolean) };
+    const frames = [];
+    for (const f of v.stacktrace.frames) {
+      const sf = scrubFrame(f);
+      if (sf) frames.push(sf);
+    }
+    out.stacktrace = { frames };
   }
   return out;
 }
@@ -79,15 +78,26 @@ export function scrubEvent(event, hint) {
     if (values.some((v) => v && isNoisy(`${v.value ?? ''}`))) return null;
 
     const out = {};
-    for (const k of ['event_id', 'timestamp', 'level', 'platform', 'sdk', 'release', 'environment', 'fingerprint', 'type']) {
+    for (const k of EVENT_KEYS) {
       if (k in event) out[k] = event[k];
     }
     // Un message libre peut contenir un objet ou un extrait de mail : jamais transmis.
     if (event.message !== undefined) out.message = '[redacted]';
     if (event.tags && typeof event.tags === 'object') {
-      out.tags = Object.fromEntries(Object.entries(event.tags).filter(([k]) => ALLOWED_TAGS.has(k)));
+      const tags = {};
+      for (const k of ALLOWED_TAGS) {
+        if (k in event.tags) tags[k] = event.tags[k];
+      }
+      out.tags = tags;
     }
-    if (values.length) out.exception = { values: values.map(scrubExceptionValue).filter(Boolean) };
+    if (values.length) {
+      const scrubbed = [];
+      for (const v of values) {
+        const sv = scrubExceptionValue(v);
+        if (sv) scrubbed.push(sv);
+      }
+      out.exception = { values: scrubbed };
+    }
     const rt = event.contexts && event.contexts.runtime;
     if (rt && typeof rt === 'object') out.contexts = { runtime: { name: rt.name, version: rt.version } };
     return out;

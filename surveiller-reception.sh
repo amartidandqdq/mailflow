@@ -59,12 +59,16 @@ envoyer() {
 }
 
 # Un conteneur arrêté n'écrit plus d'erreurs : ce n'est pas un retour à la normale.
-if [ "$(docker inspect -f '{{.State.Running}}' "$CONTENEUR" 2>/dev/null)" != "true" ]; then
+# Un seul docker inspect pour récupérer l'état et la date de démarrage.
+etat_conteneur=$(docker inspect -f '{{.State.Running}} {{.State.StartedAt}}' "$CONTENEUR" 2>/dev/null) \
+  || impossible "$CONTENEUR absent ou arrêté"
+read -r en_cours started_at <<< "$etat_conteneur"
+if [ "$en_cours" != "true" ]; then
   impossible "$CONTENEUR absent ou arrêté"
 fi
 
 now=$(date +%s)
-demarrage=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$CONTENEUR" 2>/dev/null)" +%s) \
+demarrage=$(date -d "$started_at" +%s) \
   || impossible "date de démarrage de $CONTENEUR illisible"
 depuis=$(( now - FENETRE_SECONDES ))
 fenetre_complete=1

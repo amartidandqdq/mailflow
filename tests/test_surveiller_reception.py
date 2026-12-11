@@ -26,15 +26,16 @@ def dead_cycle(time):
 
 FAKE_DOCKER = """#!/bin/sh
 if [ "$1" = inspect ]; then
-  case "$3" in
-    *StartedAt*) echo "$STARTED_AT"; exit 0;;
-  esac
   case "$DOCKER_MODE" in
     no-container) exit 1;;
-    stopped) echo false;;
-    *) echo true;;
+    stopped) running=false;;
+    *) running=true;;
   esac
-  exit 0
+  case "$3" in
+    *Running*StartedAt*) echo "$running $STARTED_AT"; exit 0;;
+    *StartedAt*) echo "$STARTED_AT"; exit 0;;
+    *) echo "$running"; exit 0;;
+  esac
 fi
 case "$DOCKER_MODE" in
   healthy) printf '%s\\n' "$NORMAL_LOG";;
