@@ -6,6 +6,7 @@
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
 - **État au 2026-12-11 (optimisations & surveillance)** : `surveiller-reception.sh` combine ses deux appels `docker inspect` en un seul (et tolère un fichier `.ts` vide ou corrompu) ; `rustrak/rustrak-mailflow.mjs` regroupe les regex de filtrage du bruit et évite les allocations intermédiaires dans `scrubEvent()`.
+- **État au 2026-12-12 (secours)** : secours réaligné sur la production (Postgres `a0aa83bb…`), pile créée mais laissée arrêtée. Le nouveau build amont `38fc304a…` contient les mêmes paquets : non appliqué.
 - **État au 2026-12-10 (base)** : image `postgres:16-alpine` mise à jour (`sha256:a0aa83bb…`) dans `compose.override.yaml` et `~/image-backup/container-policy.json`, après sauvegarde `backups/mailflow-auto-20261210-1203.dump` ; pile en bonne santé.
 - **État au 2026-12-09 (Rustrak `request aborted`)** : `rustrak/rustrak-mailflow.mjs` filtre aussi les requêtes interrompues par le client (`ECONNABORTED`, `request aborted`) en plus des erreurs réseau/IMAP transitoires.
 - **État au 2026-12-09 (healthchecks espacés)** : contrôles de santé Docker espacés à `120s` (frontend, backend) et `60s` (postgres) avec `start_interval: 5s` pour alléger la charge continue de Docker sans ralentir le démarrage.
