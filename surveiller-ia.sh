@@ -70,13 +70,16 @@ now=$(date +%s)
 # Le test officiel de MailFlow, dans le conteneur. Sortie gardée pour le message : elle dit laquelle
 # des deux causes connues est en jeu (401 le jeton, 404 le modèle) sans révéler de secret — MailFlow
 # retire lui-même la clé et les en-têtes secrets de ses messages d'erreur.
+# La sortie est suivie d'un process.exit : sinon le pool Postgres de MailFlow garde node en vie
+# 30 s (idleTimeoutMillis) après la réponse, à chaque passage.
 resultat=$(timeout "$DELAI_SECONDES" docker exec "$CONTENEUR" node --input-type=module -e '
   const service = await import("/app/src/services/aiProvider.js");
+  const dire = (ligne) => process.stdout.write(ligne + "\n", () => process.exit(0));
   try {
     await service.testAiProvider();
-    console.log("OK");
+    dire("OK");
   } catch (erreur) {
-    console.log("ECHEC " + String(erreur && erreur.message ? erreur.message : erreur).replace(/\s+/g, " ").slice(0, 300));
+    dire("ECHEC " + String(erreur && erreur.message ? erreur.message : erreur).replace(/\s+/g, " ").slice(0, 300));
   }
 ' 2>&1)
 code=$?

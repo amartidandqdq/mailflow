@@ -4,10 +4,11 @@ HOME is the sandbox root, where a fake telegram-alert.sh records each message;
 fake docker and logger replace the real ones. Nothing touches Docker or Telegram.
 """
 import os
+import shutil
 import subprocess
 import unittest
 
-from sandbox import make_sandbox
+from sandbox import REPO, make_sandbox
 
 ECHEC_JETON = "ECHEC AI provider error (401): mux_unauthorized"
 ECHEC_MODELE = ("ECHEC AI provider error (404): The requested model is not available "
@@ -93,6 +94,22 @@ class SurveillerIaTests(unittest.TestCase):
         if not self.telegram_log.exists():
             return []
         return [chunk for chunk in self.telegram_log.read_text().split("\n\n") if chunk.strip()]
+
+    @unittest.skipUnless(shutil.which("node"), "node absent")
+    def test_le_code_node_sort_sans_attendre_le_pool(self):
+        # Le vrai code envoyé à node, avec un faux service qui garde la boucle d'événements
+        # occupée comme le pool Postgres de MailFlow.
+        code = (REPO / "surveiller-ia.sh").read_text().split("--input-type=module -e '", 1)[1]
+        code = code.split("' 2>&1)", 1)[0]
+        for attendu, corps in (("OK", ""), ("ECHEC boom", 'throw new Error("boom")')):
+            service = self.root / f"service-{attendu[0]}.mjs"
+            service.write_text("export async function testAiProvider() {"
+                               f" setTimeout(() => {{}}, 60000); {corps} }}\n")
+            result = subprocess.run(
+                [shutil.which("node"), "--input-type=module", "-e",
+                 code.replace("/app/src/services/aiProvider.js", service.as_uri())],
+                capture_output=True, text=True, timeout=20)
+            self.assertEqual((result.returncode, result.stdout), (0, attendu + "\n"))
 
     # --- cas nominaux -----------------------------------------------------
 
