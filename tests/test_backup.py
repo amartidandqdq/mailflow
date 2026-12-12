@@ -14,7 +14,7 @@ case "$*" in
       dump-failure) exit 1;;
       empty) exit 0;;
       dump-hang) sleep 60;;
-      dump-slow) : > "$DUMP_STARTED"; sleep 2; printf 'fake-dump';;
+      dump-slow) : > "$DUMP_STARTED"; sleep 0.5; printf 'fake-dump';;
       *) printf 'fake-dump';;
     esac;;
   'exec -i mailflow-postgres pg_restore --list')
@@ -135,7 +135,7 @@ class BackupTests(unittest.TestCase):
 
     def test_docker_exec_has_a_timeout(self):
         self.seed()
-        result = self.run_backup("dump-hang", {"TMO": "1"})
+        result = self.run_backup("dump-hang", {"TMO": "0.2"})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("pg_dump a echoue", self.log())
         self.assertFalse(list(self.dumps.glob("*.tmp")))

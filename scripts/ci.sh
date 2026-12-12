@@ -6,19 +6,25 @@ export PYTHONDONTWRITEBYTECODE=1
 # shellcheck source=/dev/null
 source "$CI_LIB"
 
-echo "::: tests"
-python3 -m unittest discover -s tests
-
 # Instrumentation Rustrak (node:test) : npm ci seulement quand le lockfile change.
-echo "::: rustrak (npm test)"
-( cd rustrak
+rustrak() {
+  cd rustrak
   h=$(sha256sum package-lock.json | cut -d' ' -f1)
   if [ ! -d node_modules ] || [ "$(cat "$CI_ENV/rustrak.lock" 2>/dev/null)" != "$h" ]; then
-    npm ci --no-audit --no-fund --silent
+    npm ci --no-audit --no-fund --silent || return
     echo "$h" > "$CI_ENV/rustrak.lock"
   fi
-  npm test )
+  npm test
+}
 
 # Secrets : les commits poussés. Sans base connue, tous les commits absents des branches distantes
 # (pas seulement le dernier). L'historique déjà publié a été vérifié sans fuite le 2026-12-04.
-ci_gitleaks
+export -f rustrak ci_gitleaks
+
+# Tout en même temps (chaque test travaille dans son propre dossier temporaire) : un job par fichier
+# de tests Python, l'instrumentation Rustrak et gitleaks.
+jobs=()
+for f in tests/test_*.py; do
+  jobs+=("${f##*/}:python3 -m unittest discover -s tests -p ${f##*/}")
+done
+ci_parallel "${jobs[@]}" "rustrak (npm test):set -e; rustrak" "gitleaks:CI_GITLEAKS_QUIET=1 ci_gitleaks"

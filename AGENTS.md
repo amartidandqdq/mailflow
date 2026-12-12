@@ -1,10 +1,11 @@
 # mailflow — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-11
+> Dernière mise à jour de la fiche : 2026-12-13
 
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-13 (CI plus rapide)** : la CI locale lance en même temps les fichiers de tests, `npm test` et `gitleaks`, et trois attentes artificielles des tests sont raccourcies : environ 1,3 s au lieu de 8 s avant chaque envoi.
 - **État au 2026-12-11 (optimisations & surveillance)** : `surveiller-reception.sh` combine ses deux appels `docker inspect` en un seul (et tolère un fichier `.ts` vide ou corrompu) ; `rustrak/rustrak-mailflow.mjs` regroupe les regex de filtrage du bruit et évite les allocations intermédiaires dans `scrubEvent()`.
 - **État au 2026-12-12 (secours)** : secours réaligné sur la production (Postgres `a0aa83bb…`), pile créée mais laissée arrêtée. Le nouveau build amont `38fc304a…` contient les mêmes paquets : non appliqué.
 - **État au 2026-12-10 (base)** : image `postgres:16-alpine` mise à jour (`sha256:a0aa83bb…`) dans `compose.override.yaml` et `~/image-backup/container-policy.json`, après sauvegarde `backups/mailflow-auto-20261210-1203.dump` ; pile en bonne santé.
@@ -27,7 +28,7 @@
   - `surveiller-ia.sh` : alerte Telegram quand l'assistant IA ne répond plus (contrôle toutes les 15 minutes, moniteur Rustrak `mailflow-ia`).
   - `compose.rustrak.yaml` et `rustrak/` : envoi des erreurs à Rustrak (m720q seulement).
   - `README.md` et `TEST-BASCULE.md` : mode d'emploi détaillé et essai de bascule. Certains passages sont datés ; ex. la copie vers le secours est passée d'une fois par heure à toutes les 10 minutes.
-- **CI locale (depuis le 2026-12-03)** : plus de GitHub Actions pour les pushes. `scripts/ci.sh` est la suite de référence : tests unittest, `npm test` de `rustrak/`, puis `gitleaks` sur les commits envoyés (sans base connue : tous les commits absents des branches distantes).
+- **CI locale (depuis le 2026-12-03)** : plus de GitHub Actions pour les pushes. `scripts/ci.sh` est la suite de référence : tests unittest (un processus par fichier `tests/test_*.py`), `npm test` de `rustrak/` et `gitleaks` sur les commits envoyés, le tout en parallèle (sans base connue : tous les commits absents des branches distantes).
   - Le hook `.githooks/pre-push` lance `ci-local` et bloque le push si la CI échoue. Après un clone : `ci-local install`.
   - Tester avant de pousser : `ci-local run` (`ci-local run --full` pour tout forcer). Relire un échec : `ci-local log`.
   - `SKIP_CI=1` seulement exceptionnellement, et sur demande explicite de l'utilisateur.

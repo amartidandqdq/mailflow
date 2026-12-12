@@ -202,7 +202,7 @@ class SurveillerIaTests(unittest.TestCase):
         self.assertEqual(self.messages(), [])
 
     def test_timeout_est_traite_comme_un_echec_ia(self):
-        result = self.run_script("timeout", DELAI_SECONDES=1, CONFIRMATIONS=1)
+        result = self.run_script("timeout", DELAI_SECONDES=0.2, CONFIRMATIONS=1)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("pas de réponse", self.messages()[0])
 
