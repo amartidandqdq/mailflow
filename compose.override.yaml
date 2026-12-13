@@ -17,7 +17,7 @@ services:
     environment:
       APP_URL: *url-tailnet
       FRONTEND_URL: *url-tailnet
-    mem_limit: "2g"
+    mem_limit: "512m"
   frontend:
     <<: *durcissement
     image: "ghcr.io/maathimself/mailflow-frontend@sha256:49f1919754a25a3c10ef625dcde102846bcaa978d07c9015e10d41940f09dd33"
@@ -27,4 +27,4 @@ services:
   postgres:
     <<: *durcissement
     image: "postgres@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
-    mem_limit: "2g"
+    mem_limit: "512m"

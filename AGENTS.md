@@ -5,6 +5,7 @@
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-13 (optimisation RAM)** : plafonds `mem_limit` de `mailflow-backend` et `mailflow-postgres` recalibrés de `2g` à `512m` dans `compose.override.yaml` (pics observés `184 Mio` et `311 Mio`).
 - **État au 2026-12-13 (CI plus rapide)** : la CI locale lance en même temps les fichiers de tests, `npm test` et `gitleaks`, et trois attentes artificielles des tests sont raccourcies : environ 1,3 s au lieu de 8 s avant chaque envoi.
 - **État au 2026-12-11 (optimisations & surveillance)** : `surveiller-reception.sh` combine ses deux appels `docker inspect` en un seul (et tolère un fichier `.ts` vide ou corrompu) ; `rustrak/rustrak-mailflow.mjs` regroupe les regex de filtrage du bruit et évite les allocations intermédiaires dans `scrubEvent()`.
 - **État au 2026-12-12 (secours)** : secours réaligné sur la production (Postgres `a0aa83bb…`), pile créée mais laissée arrêtée. Le nouveau build amont `38fc304a…` contient les mêmes paquets : non appliqué.
