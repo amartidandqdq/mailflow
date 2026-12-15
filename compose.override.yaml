@@ -13,14 +13,14 @@ x-url-tailnet: &url-tailnet "https://mailflow.taild49e80.ts.net"
 services:
   backend:
     <<: *durcissement
-    image: "ghcr.io/maathimself/mailflow-backend@sha256:07da3691f822b75986fa5fa011e6b8fca0512de7144ab590fe02304cc7948f70"
+    image: "ghcr.io/maathimself/mailflow-backend@sha256:0814fdbfc4ec0aff30b2ee8de992b522accd64394f1145aa497ba2872808c62a"
     environment:
       APP_URL: *url-tailnet
       FRONTEND_URL: *url-tailnet
     mem_limit: "512m"
   frontend:
     <<: *durcissement
-    image: "ghcr.io/maathimself/mailflow-frontend@sha256:49f1919754a25a3c10ef625dcde102846bcaa978d07c9015e10d41940f09dd33"
+    image: "ghcr.io/maathimself/mailflow-frontend@sha256:ff86883db214eea03dfda5a7ec73e25c098f3717ca50b4d2303117e9364b0c71"
     environment:
       TLS_MODE: "off"
     mem_limit: "256m"
