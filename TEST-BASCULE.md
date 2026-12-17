@@ -66,6 +66,7 @@ Attendu : `200` (m720q répond).
 ```bash
 cd ~/mailflow && docker compose stop frontend backend
 tailscale serve --service=svc:mailflow --https=443 off
+tailscale serve drain svc:mailflow   # indispensable : sans lui m720q reste annoncé et le secours n'est pas joignable
 ```
 
 Vérifier que rien ne tourne plus :
@@ -220,3 +221,11 @@ crontab -l | grep failback
 **Limites** : de nombreux clients utilisent le DNS secondaire de façon opportuniste (parfois en parallèle du primaire), ce qui affaiblit le filtrage/blocage Pi-hole ; le comportement exact dépend de chaque équipement. Résoudre via 1.1.1.1 expose les noms consultés à Cloudflare au lieu de Pi-hole.
 
 **Ce que ça ne couvre pas** : les enregistrements locaux de Pi-hole (noms internes, hôtes LAN) resteront indisponibles tant que pi5max est hors service ; la résolution de `mailflow.taild49e80.ts.net` passe par **MagicDNS/Tailscale sur chaque appareil** et est indépendante de la box ; enfin, si la panne porte sur la box ou le lien Internet lui-même, un DNS secondaire ne sert à rien.
+
+
+## Résultat de l'essai du 2026-12-17 (4.7.0)
+
+- Bascule et retour réussis, base identique avant et après (13 836 messages, 6 boîtes). Coupure : environ 7 min sur le secours puis environ 12 min pendant le retour.
+- Oubli de mon arrêt manuel : sans `tailscale serve drain svc:mailflow` sur m720q, l'adresse restait en erreur sur le secours (corrigé dans l'étape 1 ci-dessus).
+- Au retour, le backend m720q a mis plus de 300 s à être « healthy » (rattrapage de toutes les boîtes au démarrage) : le script a abandonné à l'étape 5/8 alors que tout allait bien. Les étapes 6 à 8 ont été faites à la main. Si cela se reproduit, vérifier `docker compose ps` avant de relancer `back`.
+- Non testé : connexion réelle dans l'interface et envoi d'un e-mail de test (essai fait sans utilisateur devant l'écran).
