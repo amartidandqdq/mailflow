@@ -1,10 +1,11 @@
 # mailflow — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-13
+> Dernière mise à jour de la fiche : 2026-12-17
 
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-17 (version 4.7.0)** : MailFlow 4.7.0 en service sur m720q (digests dans `compose.override.yaml`), et chargée sans être démarrée sur le secours. Nouveautés : filtres Sieve, moins de connexions IMAP, plus d'en-tête `X-Mailer`. Une petite migration (0084) appliquée. Vérifié : services healthy, HTTP 200 sur l'adresse tailnet, assistant IA OK. Sauvegarde juste avant : `backups/mailflow-pre-4.7.0-20261217-1026.dump`. Retour arrière : `git revert` du commit puis `docker compose up -d`.
 - **État au 2026-12-13 (optimisation RAM)** : plafonds `mem_limit` de `mailflow-backend` et `mailflow-postgres` recalibrés de `2g` à `512m` dans `compose.override.yaml` (pics observés `184 Mio` et `311 Mio`).
 - **État au 2026-12-13 (CI plus rapide)** : la CI locale lance en même temps les fichiers de tests, `npm test` et `gitleaks`, et trois attentes artificielles des tests sont raccourcies : environ 1,3 s au lieu de 8 s avant chaque envoi.
 - **État au 2026-12-11 (optimisations & surveillance)** : `surveiller-reception.sh` combine ses deux appels `docker inspect` en un seul (et tolère un fichier `.ts` vide ou corrompu) ; `rustrak/rustrak-mailflow.mjs` regroupe les regex de filtrage du bruit et évite les allocations intermédiaires dans `scrubEvent()`.
