@@ -20,6 +20,32 @@ const NOISY_CODE_RX = new RegExp(`\\b(?:${[...NOISY_CODES].join('|')})\\b`);
 const ALLOWED_TAGS = ['source'];
 const EVENT_KEYS = ['event_id', 'timestamp', 'level', 'platform', 'sdk', 'release', 'environment', 'fingerprint', 'type'];
 const FRAME_KEYS = ['filename', 'abs_path', 'function', 'module', 'lineno', 'colno', 'in_app'];
+
+// SDK 11 : toute la collecte est autorisee par defaut. Tout desactiver explicitement.
+const DATA_COLLECTION = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: false,
+  httpBodies: [],
+  urlQueryParams: false,
+  graphQL: { document: false, variables: false },
+  genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  stackFrameVariables: false,
+  frameContextLines: 0,
+};
+const SDK_PRIVACY_OPTIONS = {
+  dataCollection: DATA_COLLECTION,
+  tracesSampleRate: undefined,
+  maxBreadcrumbs: 0,
+  sendClientReports: false,
+  defaultIntegrations: false,
+  enableOpenTelemetrySetup: false,
+  enableRuntimeChannelInjection: false,
+  beforeSendSpan: () => null,
+};
 const HOOKED = Symbol.for('rustrak.mailflow.consoleHooked');
 
 const REDACTIONS = [
@@ -133,20 +159,13 @@ export async function initRustrak({
       dsn,
       environment: env.RUSTRAK_ENVIRONMENT || 'production',
       release: env.RUSTRAK_RELEASE || undefined,
-      sendDefaultPii: false,
-      tracesSampleRate: 0,
-      maxBreadcrumbs: 0,
-      sendClientReports: false,
-      defaultIntegrations: false,
-      skipOpenTelemetrySetup: true,
-      registerEsmLoaderHooks: false,
+      ...SDK_PRIVACY_OPTIONS,
       integrations: [
         Sentry.onUncaughtExceptionIntegration(),
         Sentry.linkedErrorsIntegration(),
         Sentry.dedupeIntegration(),
       ],
       beforeSend: scrubEvent,
-      beforeSendTransaction: () => null,
     });
     hookConsoleError(consoleObj, (err, source) => {
       Sentry.withScope((scope) => {

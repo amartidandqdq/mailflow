@@ -50,13 +50,31 @@ test('options de confidentialite : erreurs seulement, aucune donnee par defaut',
   assert.equal(ok, true);
   const o = S.calls.init[0];
   assert.equal(o.dsn, 'http://k@rustrak:8080/13');
-  assert.equal(o.sendDefaultPii, false);
-  assert.equal(o.tracesSampleRate, 0);
+  assert.equal(o.sendDefaultPii, undefined);
+  assert.equal(o.tracesSampleRate, undefined);
   assert.equal(o.maxBreadcrumbs, 0);
+  assert.equal(o.sendClientReports, false);
   assert.equal(o.defaultIntegrations, false);
-  assert.equal(o.skipOpenTelemetrySetup, true);
-  assert.equal(o.registerEsmLoaderHooks, false);
-  assert.equal(o.beforeSendTransaction({ type: 'transaction' }), null);
+  assert.equal(o.enableOpenTelemetrySetup, false);
+  assert.equal(o.enableRuntimeChannelInjection, false);
+  assert.equal(o.skipOpenTelemetrySetup, undefined);
+  assert.equal(o.registerEsmLoaderHooks, undefined);
+  assert.equal(o.beforeSendTransaction, undefined);
+  assert.equal(o.beforeSendSpan({ type: 'span' }), null);
+  assert.deepEqual(o.dataCollection, {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: false,
+    httpBodies: [],
+    urlQueryParams: false,
+    graphQL: { document: false, variables: false },
+    genAI: { inputs: false, outputs: false },
+    mcp: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    queues: false,
+    stackFrameVariables: false,
+    frameContextLines: 0,
+  });
   assert.deepEqual(o.integrations.map((i) => i.name).sort(), ['Dedupe', 'LinkedErrors', 'OnUncaughtException']);
 });
 
