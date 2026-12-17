@@ -26,5 +26,5 @@ services:
     mem_limit: "256m"
   postgres:
     <<: *durcissement
-    image: "postgres@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
+    image: "postgres@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585"
     mem_limit: "512m"
