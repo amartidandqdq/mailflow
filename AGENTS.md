@@ -1,10 +1,11 @@
 # mailflow — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-17
+> Dernière mise à jour de la fiche : 2026-12-18
 
 ## Fiche projet
 
 - **À quoi ça sert** : fait tourner MailFlow, une messagerie à consulter dans le navigateur, sur la machine m720q. Ce dépôt contient seulement les réglages et la sauvegarde ; le logiciel lui-même vient d'un autre projet.
+- **État au 2026-12-18 (digest Postgres)** : `mailflow-postgres` ré-épinglé sur le digest d'index `postgres@sha256:e7642ac3…` (même build Postgres 16.16 du 2026-12-16) dans `compose.override.yaml` et `~/image-backup/container-policy.json`, après sauvegarde `backups/mailflow-auto-20261218-2039.dump` ; l'ancien digest `32d89e53…` n'avait plus de référence locale et faisait échouer `backup-watchdog` et `vulnscan`. Secours pi5max à aligner sur `e7642ac3…`.
 - **État au 2026-12-17 (build Postgres)** : nouveau build de `postgres:16-alpine` (`32d89e53…`) en service après sauvegarde `backups/mailflow-pre-postgres-20261217-1745.dump`. Postgres 16.16, trois conteneurs sains et HTTP 200. Le secours pi5max utilise le même digest, avec l’image téléchargée et la pile laissée arrêtée.
 - **État au 2026-12-17 (SDK Rustrak)** : `rustrak/` passe à `@sentry/node` 11.28.0. `dataCollection` désactive explicitement les données utiles, les traces et les spans sont refusés. Node 20.19+ (avant 22), 22.12+ (avant 23) ou 23.2+ est requis ; le backend utilise Node 22.24. Les 10 tests Node passent, y compris l’envoi nettoyé avec le vrai SDK.
 - **État au 2026-12-17 (essai de bascule)** : vrai essai m720q → secours → m720q fait en 4.7.0, base identique avant et après (13 836 messages, 6 boîtes), MailFlow de retour sur m720q, secours éteint, synchro repartie. Deux leçons notées dans `TEST-BASCULE.md` : `tailscale serve drain svc:mailflow` obligatoire à l'arrêt manuel, et le backend peut dépasser 300 s pour être healthy au retour (le script abandonne à tort). Pas testé : connexion réelle et e-mail de test.
