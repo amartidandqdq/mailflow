@@ -57,28 +57,8 @@
 2. Tout agent qui modifie ce dépôt met à jour la fiche dans le même commit : la date en tête, la ligne « État au », et « En attente » si le changement les concerne. Un commit qui laisse la fiche fausse est incomplet.
 3. Phrases courtes en français simple : l'utilisateur n'est pas développeur.
 
-## Organisation du code (modular-code-guard)
+## Organisation du code
 
-Garde-fou repris de `anthonystepvoy/modular-code-guard`. Avant une nouvelle fonctionnalité ou un refactor, charger le skill `modular-code-guard` (installé pour tous les agents de la machine).
-
-- Un fichier = une responsabilité. Pas de fichier fourre-tout.
-- Avant un changement non trivial, écrire en quelques lignes où ira le code : fichiers à créer, à modifier, risques, commande de vérification.
-- Suivre la structure existante du projet avant de créer des dossiers. Vérifier qu'un fichier adapté n'existe pas déjà.
-- Routes, pages, écrans et points d'entrée restent minces : ils assemblent des modules.
-- Interface dans des composants ; comportement réutilisable (hooks) à part ; appels externes (API, SDK, base de données, auth) dans des services ou `lib` ; fonctions pures dans `utils` ; types partagés dans `types` ; validation dans `schemas`.
-- Serveur, client et outils MCP séparés de l'interface.
-- Petite correction, configuration ou texte : ne pas restructurer pour autant.
-
-Seuils de taille, indicatifs (un fichier long mais d'un seul sujet peut rester tel quel) :
-
-- 150 lignes : vérifier qu'il n'y a qu'une responsabilité.
-- 250 lignes : envisager de découper si les sujets se mélangent.
-- 400 lignes : préférer découper, sauf code généré ou table de données.
-- 800 lignes et plus : proposer un plan de découpage avant d'ajouter du code. Agent sans interlocuteur (tâche automatique) : faire le changement minimal et le signaler.
-- 1500 lignes et plus : fichier à risque, découper par petites étapes.
-
-Refactor sûr :
-
-- Ne pas réécrire un gros fichier de zéro. Extraire une responsabilité à la fois, sans changer le comportement.
-- Une étape = un déplacement pur : mettre à jour tous les imports et chemins relatifs, éviter les imports circulaires.
-- Lancer `scripts/ci.sh` (ou lint, types, tests, build) après chaque étape.
+Suivre le skill global `modular-code-guard` (installé pour tous les agents de la
+machine) : un fichier = une responsabilité, seuils de taille et méthode de
+refactor sûr y sont définis.
