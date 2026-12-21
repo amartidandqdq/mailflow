@@ -93,8 +93,18 @@ describe('sanitizeEmail — malformed markup', () => {
   });
 
   it('still sanitizes markup nested deeper than the HTML5 rebuild allows', () => {
-    const out = sanitizeEmail(`<html><body>${'<div>'.repeat(5000)}deep text</body></html>`);
+    // Past parse5 MAX_TREE_DEPTH (512) but under sanitize-html MAX_PARSER_DEPTH (1000).
+    const out = sanitizeEmail(`<html><body>${'<div>'.repeat(600)}<script>alert(1)</script>deep text</body></html>`);
     expect(out).toContain('deep text');
+    expect(out).not.toContain('<script');
+    expect(out).not.toContain('alert(1)');
+  });
+
+  it('truncates markup nested past sanitize-html MAX_PARSER_DEPTH (GHSA-c66r-83j7-mw2j)', () => {
+    const out = sanitizeEmail(`<html><body>${'<div>'.repeat(5000)}<script>alert(1)</script>deep text</body></html>`);
+    expect(out).not.toContain('deep text');
+    expect(out).not.toContain('<script');
+    expect(out).not.toContain('alert(1)');
   });
 
   it('does not re-create unclosed formatting elements in every later paragraph', () => {
